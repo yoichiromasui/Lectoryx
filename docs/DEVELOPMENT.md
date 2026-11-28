@@ -17,13 +17,15 @@
 
 | テスト | 結果 | 確認した日・環境 |
 |---|---|---|
-| `python tools/build.py --check`（デモ）／`--content-dir courses`（授業の教材） | エラー 0・警告 0 | 2026-11-28・Mac |
-| `tests/smoke.html`（`tests/run_page.py`） | PASS 145 | 2026-11-28・Mac・Chrome |
-| `tests/offline.html`（`tests/run_page.py`） | PASS 39 | 2026-11-28・Mac・Chrome |
-| `python tests/e2e_prod.py` | ALL PASSED 27/27 | 2026-11-28・Mac・Chrome |
-| `python tests/e2e_exercise.py` | 21/21 | 2026-11-28・Mac・Chrome・Julia（Apple Silicon 版の Python で実行。4 章） |
+| `python tools/build.py --check`（デモ）／`--content-dir courses`（授業の教材） | エラー 0・警告 0 | デモ：2026-11-28・クラウド／授業の教材：2026-11-28・Mac |
+| `tests/smoke.html`（`tests/run_page.py`） | PASS 145 | 2026-11-28・クラウド・Chrome for Testing |
+| `tests/offline.html`（`tests/run_page.py`） | PASS 39 | 2026-11-28・クラウド・Chrome for Testing |
+| `python tests/e2e_prod.py` | ALL PASSED 27/27 | 2026-11-28・クラウド・Chrome for Testing |
+| `python tests/e2e_exercise.py` | 21/21 | 2026-11-28・クラウド・Chrome for Testing・Julia 1.12.7（Mac でも 21/21。4 章） |
+| `python tools/exercise.py lectures/demo/julia-exercise` | 期待値はすべて最新 | 2026-11-28・クラウド・Julia 1.12.7 |
 
-- **クラウドではまだどのテストも実行していない**（3 章の 1）。
+- クラウドでは `pip install websocket-client` だけで、Julia の要らないテストがすべて通った（`tests/run_page.py` の Chrome の指定の見直しは不要だった）。
+- 環境のネットワーク設定で Julia のホスト（`julialang-s3.julialang.org`・`pkg.julialang.org`・`storage.julialang.net`）を許可し、公式の Julia 1.12.7 を入れると、演習のテストと期待値づくりもクラウドで動いた（`pip install playwright` も要る。教材の環境の初回の準備に約 2 分）。手順は CLAUDE.md 8 章。授業の教材（`courses/`）の検証は、教材のリポジトリをセッションに加えたときに行う。
 
 ---
 
@@ -42,9 +44,7 @@
 
 ## 3. 次に取り組む課題（優先順）
 
-1. **クラウドでの初回確認**：`pip install websocket-client` →
-   `python tests/run_page.py tests/smoke.html`・`python tests/run_page.py tests/offline.html`・`python tests/e2e_prod.py`・`python tools/build.py --check`。
-   結果を 1 章の表に書く。Chrome が起動しない・PDF の描画が失敗する場合は、`tests/run_page.py` の `chrome_flags()`（root・Linux 用の指定）を見直す。
+1. ~~クラウドでの初回確認~~（2026-11-28 に完了。1 章の表）
 2. **学生への教材の配布**（方針は 5 章「学生への配布」。まだ実装していない）
    - フェーズ 2：受講コードで暗号化した教材の配信。
      - 受講クラス（`<年度>/<科目>/`）ごとに教材を AES-GCM で暗号化する。内容の鍵は、受講コードから PBKDF2 で作った鍵で包む。置き場所の ID も受講コードから作り、一覧から受講クラスが分からないようにする。
@@ -100,5 +100,5 @@
 - **貼り付けは既定で禁止**（4.9）。自分で入力させるためで、不正の防止が目的ではない（開発者ツールなどで回避できる）。
 
 **開発の進め方**
-- **主な開発環境は Claude Code on the web**（2026-11-28）。ローカルでしかできないこと（iPad 実機・Julia・Safari）は Mac・Windows で確認する（CLAUDE.md 8 章）。
+- **主な開発環境は Claude Code on the web**（2026-11-28）。ローカルでしかできないこと（iPad 実機・Safari・Mac/Windows での実行ツール）は Mac・Windows で確認する。Julia はクラウドでも、ネットワーク設定で許可して使える（2026-11-28）（CLAUDE.md 8 章）。
 - **コミットの作者のメールは GitHub の noreply アドレス**（2026-11-28 に既存のコミットも揃えた）。公開リポジトリに個人のメールアドレスを残さないため。

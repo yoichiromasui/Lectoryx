@@ -506,15 +506,16 @@ LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downlo
 |---|---|---|
 | `core/`・`tools/` の改修、`tools/build.py --check` | ○ | ○ |
 | smoke・offline（`tests/run_page.py`）、`tests/e2e_prod.py` | ○（Chrome for Testing が入っている） | ○ |
-| 演習の期待値づくり（`tools/exercise.py`）、`tests/e2e_exercise.py`、実行ツール（`runner/`） | ×（Julia がない） | ○（公式 Julia。juliaup） |
+| 演習の期待値づくり（`tools/exercise.py`）、`tests/e2e_exercise.py`、実行ツール（`runner/`） | ○（Julia のホストを許可して Julia を入れたとき。下記） | ○（公式 Julia。juliaup） |
 | iPad 実機（Pencil の筆圧・追従・パーム・ホーム画面アプリ・オフライン） | × | ○（README 10 の実機チェックリスト） |
 | 授業の教材（`courses/`） | 教材のリポジトリをセッションに加えたときだけ | ○ |
 
 **クラウド（Claude Code on the web）で作業するとき**
 - 環境：Ubuntu・root で動く・Python と pip あり・Chrome for Testing（`/usr/bin/google-chrome`、環境変数 `CHROME_PATH`）。`CLAUDE_CODE_REMOTE=true` でクラウドと分かる。ネットワークは既定で制限付き（PyPI・npm・GitHub は可。Julia のダウンロード元は不可）。
+- **Julia を使うとき**：環境のネットワーク設定の Allowed domains に `julialang-s3.julialang.org`・`pkg.julialang.org`・`storage.julialang.net` を足す（2026-11-28 に許可済み）。セッションごとに入れ直す（コンテナは使い捨て）：`curl -fsSL https://julialang-s3.julialang.org/bin/linux/x64/1.12/julia-1.12.7-linux-x86_64.tar.gz | tar xz -C /opt && ln -sf /opt/julia-1.12.7/bin/julia /usr/local/bin/julia`、`pip install playwright websocket-client`（`tests/e2e_exercise.py` は Playwright で `/usr/bin/google-chrome` を使う）。版は教材の環境の `Manifest.toml` の `julia_version` に合わせる。
 - テストの準備は `pip install websocket-client` だけ。`tests/run_page.py`・`tests/e2e_prod.py` は root のとき Chrome に `--no-sandbox`、Linux では `--disable-dev-shm-usage` を自動で付ける。バックグラウンドで起動したサーバは環境の保存に含まれないので、`run_page.py` は必要なら開発用サーバを自分で起動する。
 - **教材（`courses/`）はクローンされない**（別の非公開リポジトリ）。授業の教材を作る・直すときは、教材のリポジトリをセッションに加える（非公開リポジトリには GitHub App のアクセスが要る）。教材のリポジトリだけで作業するときは、CI と同じく Lectoryx を `_lectoryx/` にクローンして `python _lectoryx/tools/build.py --check --content-dir .` で検証する（`_lectoryx/` は教材のリポジトリの `.gitignore` で除外済み）。開発用サーバで教材も見るには、Lectoryx の直下に `courses` という名前で置く（リンクでもよい。`.gitignore` で除外済み）。
-- **演習（`exercises/<id>.md`）を直したらローカルで `tools/exercise.py` を実行する**。クラウドでは期待値（`.json`）を作れず、古いままだと `tools/build.py` がエラーにして配信されない。問題文・ひな形だけの修正でも同じ（ハッシュで照合する）。
+- **演習（`exercises/<id>.md`）を直したら `tools/exercise.py` を実行する**（クラウドでは上の手順で Julia を入れてから。入れられないときはローカルで）。期待値（`.json`）が古いままだと `tools/build.py` がエラーにして配信されない。問題文・ひな形だけの修正でも同じ（ハッシュで照合する）。
 - git：作業ごとにブランチを作って push し、プルリクエストで main に入れる（main への直接の push・force push はユーザーに頼まれたときだけ）。コミットの作者のメールは GitHub の noreply アドレス（個人のメールアドレスを使わない）。
 - 秘密情報：iPad 用のアクセストークン・実行ツールの合言葉（`~/.lectoryx/token`）・学生の情報は、リポジトリにもクラウドの環境変数にも入れない（環境変数はその環境を使う人がだれでも読める）。
 - ユーザーごとの設定（`~/.claude/`）はクラウドに引き継がれない。守ってほしい規則はこのファイルか `docs/DEVELOPMENT.md` に書く。
