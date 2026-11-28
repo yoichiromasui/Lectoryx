@@ -37,12 +37,9 @@ SITE = os.path.join(WORK, 'site')
 REPO = os.path.join(SITE, 'repo')
 PORT = int(os.environ.get('LW_E2E_PORT', '8765'))   # 使用中なら LW_E2E_PORT で変える
 BASE = f'http://localhost:{PORT}/repo/'
-CHROME = os.environ.get('CHROME') or next((p for p in [
-    r'C:\Program Files\Google\Chrome\Application\chrome.exe',
-    r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome', '/usr/bin/chromium',
-] if os.path.exists(p)), 'chrome')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from run_page import find_chrome, chrome_cmd, chrome_flags  # noqa: E402  （Chrome の場所と起動の指定を共通にする）
+CHROME = find_chrome()
 
 # 最小の静的サーバ（GitHub Pages と同じく max-age=600 を付ける）
 STATIC_SERVER = r'''
@@ -179,9 +176,9 @@ def main():
     build()
     start_server()
     prof = os.path.join(WORK, 'chrome-profile')
-    proc = subprocess.Popen([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', f'--user-data-dir={prof}',
+    proc = subprocess.Popen([*chrome_cmd(CHROME), '--headless=new', '--disable-gpu', '--no-first-run', f'--user-data-dir={prof}',
                              '--window-size=1180,820', '--remote-debugging-port=9360',
-                             '--remote-allow-origins=http://127.0.0.1:9360', 'about:blank'],
+                             '--remote-allow-origins=http://127.0.0.1:9360', *chrome_flags(), 'about:blank'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         page = None

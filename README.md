@@ -411,8 +411,9 @@ export function secondOrderStep(w) {
 
 ### 8.2 PC での自動テスト（開発者向け）
 `python tools/serve.py` を起動した状態で：
-- `http://localhost:8000/tests/smoke.html` … 手書き・消しゴム・Undo・テキスト・ページ移動・回転・PDF 出力・保存・演習のカードとシートなどの回帰テスト（**ALL PASSED 133**）
+- `http://localhost:8000/tests/smoke.html` … 手書き・消しゴム・Undo・テキスト・ページ移動・回転・ピンチでの拡大・PDF 出力・保存・演習のカードとシートなどの回帰テスト（**ALL PASSED 145**）
 - `http://localhost:8000/tests/offline.html` … ダウンロード → ネットワークを遮断した状態でライブラリ・講義・数式・画像・PDF・ウィジェット・書き込み・復元・動画の部分読み込み、教材の更新と旧版の保持、更新の失敗、バックアップと復元（**ALL PASSED 39**）
+- 画面のない環境（クラウドの開発環境など）では、上の 2 つを `python tests/run_page.py tests/smoke.html`・`python tests/run_page.py tests/offline.html` で実行できます（`pip install websocket-client` が必要。サーバが動いていなければ自動で起動）
 - `python tests/e2e_prod.py`（`pip install websocket-client` が必要。Chrome を使用）… GitHub Pages と同じ公開フォルダをサブディレクトリで配信し、実際にサーバを止めて動作確認、アプリの新しい版が押すまで切り替わらないこと、更新後も書き込み・教材が残ることを確認。続けて、教材を GitHub API の代わりの模擬サーバ（別オリジン・トークン必須）から取得する構成を確認（**ALL PASSED 27/27**）
 - `python tests/e2e_exercise.py`（`pip install playwright` と PC の Julia が必要。Chrome を使用）… Julia 演習：期待値づくりのツールとビルドの検証、実行ツールとのペアリング、実行・停止・採点、教材の環境、貼り付けの制限、iPad は閲覧のみ、許可していないページ・合言葉の誤りを拒否（**21/21**）
 
@@ -502,7 +503,8 @@ export function secondOrderStep(w) {
 
 ## 11. 開発者向け
 
-- 設計・教材の作成規則・API・データ形式：**CLAUDE.md**
+- 設計・教材の作成規則・API・データ形式・開発環境（クラウドとローカル）：**CLAUDE.md**
+- 開発の状況・未完了の作業・既知の不具合・設計判断の経緯：**docs/DEVELOPMENT.md**
 - 教材の検証：`python tools/build.py --check`（エラーがあれば終了コード 1）
 - テスト：[8.2](#82-pc-での自動テスト開発者向け)、見た目の確認：`http://localhost:8000/tests/screens.html?p=6&w=820&h=1180&state=ink`
 - 公開フォルダを手元で作る：`python tools/build.py --out _site`（アプリ＋デモ）、授業の教材の配信フォルダ：`python tools/build.py --content-dir courses --content-out _content`
@@ -514,7 +516,8 @@ core/                       共通システム（手書き・表示・ウィジ�
 vendor/                     KaTeX, marked, PDF.js（同梱。CDN は使わない）
 lectures/                   公開デモ・テスト用の教材（catalog.json は自動生成）
 courses/                    授業の教材（別の非公開リポジトリ。Lectoryx には含めない）
-tests/                      自動テスト・見た目確認
+tests/                      自動テスト・見た目確認（run_page.py：テストのページをヘッドレス Chrome で実行）
+docs/DEVELOPMENT.md         開発の状況・次の課題・設計判断の経緯
 tools/build.py              教材の検証・教材一覧の生成・公開フォルダ／教材フォルダの作成
 tools/push_dir.sh           フォルダをブランチに push（GitHub Actions 用）
 tools/serve.py              開発用サーバ

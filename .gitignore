@@ -4,7 +4,8 @@ _content/
 lectures/catalog.json
 
 # 授業の教材（別の非公開リポジトリ。このフォルダの中に置くが Lectoryx には入れない）
-/courses/
+# 末尾に / を付けない（クラウドなどで別の場所の教材をリンクで courses として置いたときも除外する）
+/courses
 
 # Python
 __pycache__/

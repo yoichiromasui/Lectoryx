@@ -4,7 +4,7 @@
 iPad + Apple Pencil で使う、大学・高専の数理系授業向けの講義アプリ（PWA）。
 教材（Markdown + LaTeX + JS ウィジェット）の提示、手書きの書き込み、数値実験を 1 つの画面で行う。
 プログラミング演習（Julia）は、学生の PC（Mac・Windows）の公式 Julia を **Lectoryx ローカル実行ツール**（`runner/`）で使って実行・採点する（4.9・6.8）。
-運用：Mac/PC の Claude Code で教材を作る → GitHub に push → GitHub Actions が検証して配信
+運用：Claude Code（主に **クラウドの Claude Code on the web**。実機の確認は Mac・Windows のローカル。8 章）で教材・アプリを作る → GitHub に push → GitHub Actions が検証して配信
 → iPad のホーム画面アプリ（教材ライブラリ）でダウンロード → **教室では iPad だけ（ネットワーク不要）** で授業。
 
 **リポジトリは 2 つ**（README 1）
@@ -13,6 +13,7 @@ iPad + Apple Pencil で使う、大学・高専の数理系授業向けの講義
 - **授業の教材は必ず `courses/` に作る**。`lectures/` に置くと公開される（`lectures/` は誰が見てもよいデモとテスト用だけ）。
 - git 操作は対象のリポジトリで行う（教材は `cd courses` してから commit・push。アプリはこのフォルダで）。commit・push はユーザーに頼まれたときだけ。
 このファイルは、Claude Code で **講義資料を作るとき** と **共通システムを改修するとき** の規則をまとめたもの。
+開発の状況・未完了の作業・既知の不具合・これまでの設計判断とその理由は **`docs/DEVELOPMENT.md`**（作業を始める前に読む。区切りのよいところで更新する）。
 
 ---
 
@@ -137,6 +138,8 @@ tests/offline.html         オフライン動作のテスト（ダウンロー�
 tests/e2e_prod.py          本番ビルドの総合テスト（サブディレクトリ配信・サーバ停止・アプリ更新・非公開リポジトリ構成）
 tests/e2e_exercise.py      演習の総合テスト（実行ツール・PC の Julia・Chrome。ペアリング・実行・停止・採点・環境・貼り付け・iPad）
 tests/screens.html         見た目確認用（サイズ・UI 状態を指定して開く）
+tests/run_page.py          smoke.html・offline.html をヘッドレス Chrome で実行して結果を表示（画面のない環境・クラウド用。サーバがなければ起動）
+docs/DEVELOPMENT.md        開発の状況・未完了の作業・既知の不具合・設計判断の経緯
 tools/build.py             教材の検証・教材一覧（catalog.json）の生成・公開フォルダ（_site）／教材フォルダ（_content）の作成
 tools/exercise.py          演習の期待値づくりと点検（exercises/<id>.md → .json。PC の公式 Julia で実行ツールの --batch を使う）
 tools/push_dir.sh          フォルダをブランチに 1 コミットで push（CI 用。改行変換なし）
@@ -464,6 +467,7 @@ LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downlo
 
 ### 6.7 改修時の確認
 - `python tools/build.py --check`：教材の検証（エラー 0 件）。
+- 下の smoke・offline は、画面のない環境（クラウド）では `python tests/run_page.py tests/smoke.html`・`python tests/run_page.py tests/offline.html` で実行する（`pip install websocket-client`。開発用サーバが動いていなければこの間だけ起動。終了コード 0 = すべて成功。失敗した項目を表示）。
 - `python tools/serve.py` → `http://localhost:8000/tests/smoke.html` が **PASS 145**（ALL PASSED）になること（合成 Pointer イベントで手書き・消しゴム・Undo・パーム・指で書く・レーザー・テキスト・ページ移動・回転・ピンチでの拡大・PDF 出力・保存/復元・バックアップ・PDF 取り込み・演習のカードとシート（Julia なし：閲覧のみ・貼り付けの制限・保存）を検証）。ヘッドレス Chrome の `--virtual-time-budget` は rAF や PDF.js のワーカーが進まないので使わず、実時間で実行する。
 - `http://localhost:8000/tests/offline.html` が **PASS 39**（Service Worker の「テスト用オフライン」で、ダウンロード → ネットワークなしでライブラリ・講義・数式フォント・画像・PDF・ウィジェット・書き込み・値と閲覧位置の復元・動画の Range、教材の更新と旧版保持・失敗時の保持・旧版削除、バックアップと復元、ファイル消失時の扱いを検証）。
 - `pip install websocket-client` の上で `python tests/e2e_prod.py` が **ALL PASSED 27/27**（本番ビルドを `/repo/` 以下で配信 → ダウンロード → サーバを止めて動作 → アプリの新版を配信しても押すまで切り替わらない（完全に閉じて起動し直しても）→ 更新後も書き込み・教材が残る。続けて：教材なしのアプリ（--app-only）を配信し、教材は GitHub API の模擬サーバ（別オリジン・トークン必須・CORS）から取得、設定の案内・トークン誤り・ダウンロードして開く・未ダウンロードは開けない・バックアップにトークンなし・停止後も動作）。sw.js・pwa.js・ライブラリ・配信元を触ったら必ず実行。
@@ -490,9 +494,33 @@ LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downlo
 
 ## 7. ロードマップ
 
-- **Phase 1（実装済み）**：講義画面、KaTeX、手書き（ペン・蛍光ペン・消しゴム 2 種・Undo/Redo・全消去）、筆圧、パームリジェクション、動的グラフ・ウィジェット、ページ送り・一覧・白紙ページ・板書スペース拡張、背景、ツールバー最小化。
-  - 前倒し：IndexedDB への自動保存と復元、JSON バックアップ、レーザーポインタ、テキストの書き込み、PDF 出力、PDF 教材の取り込み（`@pdf`）。
-- **iPad 単独化（実装済み）**：PWA（ホーム画面・オフライン起動・明示的なアプリ更新）、GitHub Pages 配信と GitHub Actions、教材一覧の自動生成と検証、教材ライブラリ（科目・年度・最近使った・ダウンロード・版・削除）、旧版の保持、数値実験の値と閲覧位置の保存、全体バックアップ（.zip）と復元、保存容量の確認。
-- **プログラミング演習（実装済み）**：Julia 演習（`@exercise`）、学生の PC の公式 Julia で実行・採点（Lectoryx ローカル実行ツール）、期待値づくりと点検（tools/exercise.py）、貼り付けの制限。
-  - 今後：学生への教材の配り方（非公開の courses は教員の iPad 用。学生用の配信元が要る）、Safari 用のローカル版、実行ツールの Julia パッケージ化（OS の警告を避ける）、結果の提出、図（Plots）、Mac 実機での確認。
-- **今後**：描画性能の実機チューニング、書式の拡充（段階表示 `::: step` など）、高度な手書き（投げ縄選択・移動、図形補正、蛍光ペンのみ消す消しゴム）、PDF 出力の用紙サイズ選択、旧版との差分表示。
+実装済みの機能・未完了の作業・次に取り組む課題は **`docs/DEVELOPMENT.md`** にまとめる（ここには書かない）。
+
+---
+
+## 8. 開発環境（クラウドとローカル）
+
+主な開発は **Claude Code on the web**（クラウド）で行い、クラウドでできない確認だけを Mac・Windows のローカルで行う。
+
+| 作業 | クラウド | ローカル（Mac・Windows） |
+|---|---|---|
+| `core/`・`tools/` の改修、`tools/build.py --check` | ○ | ○ |
+| smoke・offline（`tests/run_page.py`）、`tests/e2e_prod.py` | ○（Chrome for Testing が入っている） | ○ |
+| 演習の期待値づくり（`tools/exercise.py`）、`tests/e2e_exercise.py`、実行ツール（`runner/`） | ×（Julia がない） | ○（公式 Julia。juliaup） |
+| iPad 実機（Pencil の筆圧・追従・パーム・ホーム画面アプリ・オフライン） | × | ○（README 10 の実機チェックリスト） |
+| 授業の教材（`courses/`） | 教材のリポジトリをセッションに加えたときだけ | ○ |
+
+**クラウド（Claude Code on the web）で作業するとき**
+- 環境：Ubuntu・root で動く・Python と pip あり・Chrome for Testing（`/usr/bin/google-chrome`、環境変数 `CHROME_PATH`）。`CLAUDE_CODE_REMOTE=true` でクラウドと分かる。ネットワークは既定で制限付き（PyPI・npm・GitHub は可。Julia のダウンロード元は不可）。
+- テストの準備は `pip install websocket-client` だけ。`tests/run_page.py`・`tests/e2e_prod.py` は root のとき Chrome に `--no-sandbox`、Linux では `--disable-dev-shm-usage` を自動で付ける。バックグラウンドで起動したサーバは環境の保存に含まれないので、`run_page.py` は必要なら開発用サーバを自分で起動する。
+- **教材（`courses/`）はクローンされない**（別の非公開リポジトリ）。授業の教材を作る・直すときは、教材のリポジトリをセッションに加える（非公開リポジトリには GitHub App のアクセスが要る）。教材のリポジトリだけで作業するときは、CI と同じく Lectoryx を `_lectoryx/` にクローンして `python _lectoryx/tools/build.py --check --content-dir .` で検証する（`_lectoryx/` は教材のリポジトリの `.gitignore` で除外済み）。開発用サーバで教材も見るには、Lectoryx の直下に `courses` という名前で置く（リンクでもよい。`.gitignore` で除外済み）。
+- **演習（`exercises/<id>.md`）を直したらローカルで `tools/exercise.py` を実行する**。クラウドでは期待値（`.json`）を作れず、古いままだと `tools/build.py` がエラーにして配信されない。問題文・ひな形だけの修正でも同じ（ハッシュで照合する）。
+- git：作業ごとにブランチを作って push し、プルリクエストで main に入れる（main への直接の push・force push はユーザーに頼まれたときだけ）。コミットの作者のメールは GitHub の noreply アドレス（個人のメールアドレスを使わない）。
+- 秘密情報：iPad 用のアクセストークン・実行ツールの合言葉（`~/.lectoryx/token`）・学生の情報は、リポジトリにもクラウドの環境変数にも入れない（環境変数はその環境を使う人がだれでも読める）。
+- ユーザーごとの設定（`~/.claude/`）はクラウドに引き継がれない。守ってほしい規則はこのファイルか `docs/DEVELOPMENT.md` に書く。
+
+**ローカル（Mac・Windows）で確認するとき**
+- `python tools/serve.py` は `0.0.0.0:8000` で待ち受けるので、同じ LAN の iPad から `http://<PC の IP>:8000/` で開ける（Service Worker は localhost か https だけなので、LAN ではオンライン専用の確認）。
+- **Mac で Python が Intel 版（Rosetta）だと、そこから起動した Chrome も Intel 版で動き、遅くて PDF の描画などのテストが失敗する**（2026-11-28 に判明。pyenv の Python 3.9.1 が該当）。`tests/run_page.py`・`tests/e2e_prod.py` は自動で `arch -arm64` を付けて起動する。`tests/e2e_exercise.py`（Playwright）は対応していないので、Apple Silicon 版の Python で実行する（Mac の `/usr/bin/python3` は Apple Silicon 版。`/usr/bin/python3 -m venv <フォルダ>` で環境を作り `pip install playwright websocket-client`）。確認：`python -c "import platform; print(platform.machine())"` が `arm64` なら問題ない。
+- Windows：`python`（`python3` ではない場合がある）。改行は `.gitattributes` で LF に統一（`runner/start-windows.cmd` は配布用 zip を作るときに CRLF にする）。Chrome は `C:\Program Files\Google\Chrome\…` を探す（別の場所なら環境変数 `CHROME`）。
+- Julia：juliaup で入れた公式 Julia（Mac の実行ツールの起動ファイルは `~/.juliaup/bin` を PATH に足す）。`tools/exercise.py` は juliaup のランチャーではなく本体の julia を探して使う。
