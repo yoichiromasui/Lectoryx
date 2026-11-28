@@ -152,18 +152,31 @@ Lectoryx のフォルダ/          ← yoichiromasui/Lectoryx（公開）
   python tools/serve.py          # ポート 8000（python tools/serve.py 8080 で変更可）
   ```
   - `http://localhost:8000/` … ライブラリ（`courses/` の授業の教材と `lectures/` のデモが一緒に表示されます。PC ではダウンロードせずにそのまま開けます）
-  - `http://localhost:8000/lecture.html?l=control/01-first-order-lag#3` … 講義を直接 3 ページ目から
+  - `http://localhost:8000/lecture.html?l=2026/control/01-first-order-lag#3` … 講義を直接 3 ページ目から
   - 表示された `http://192.168.x.x:8000/` を同じ Wi-Fi の iPad の Safari で開くと、iPad での見え方を確認できます（この接続は https ではないので、ダウンロード・オフライン機能は使えません。確認専用）。
 - 教材を編集したら、ブラウザで再読み込みするだけで反映されます。
 
 ### 4.2 手順
-1. ひな形をコピー：`lectures/_template/` → **`courses/<科目>/<番号-内容>/`**（例：`courses/control/02-second-order/`）。授業の教材は必ず `courses/`（非公開）に作ります。
+1. ひな形をコピー：`lectures/_template/` → **`courses/<年度>/<科目>/<番号-内容>/`**（例：`courses/2026/control/02-second-order/`）。授業の教材は必ず `courses/`（非公開）に作ります。
    - フォルダ名は英数字・`-`・`_`。**このパスが講義の ID になります**（書き込みの保存に使うので、授業で使った後は変えない）。
 2. `lecture.md` を編集（本文）。必要なら `widgets.js`（スライダー・グラフ）と `media/`（画像・動画）。
-   - フロントマターの `title`（講義名）・`course`（科目）・`lecture`（第何回）・`date`（授業日）がライブラリの表示と分類に使われます。年度は `date` から自動（4 月始まり）。
+   - フロントマターの `title`（講義名）・`course`（科目）・`lecture`（第何回）・`date`（授業日）がライブラリの表示と分類に使われます。年度はフォルダ（`courses/<年度>/`）で決まります（`date` が別の年度なら検証で警告）。
 3. 検証：`python tools/build.py --check --content-dir courses`（エラーがあれば内容が表示されます。エラーのままでは配信されません）
 4. ブラウザで確認（`http://localhost:8000/`）。
 5. 教材用リポジトリに push（[5](#5-github-への教材の追加更新)）。**教材一覧への登録作業は不要** です（自動で一覧に載ります）。まだ配信したくない講義は、フロントマターに `draft: true` と書きます。
+
+### 4.2b 年度・科目の管理（新年度の準備）
+授業の教材は **年度ごとにフォルダを分けて凍結** します。`courses/<年度>/<科目>/` が 1 つの受講クラス（その年度のその科目）です。
+
+```
+courses/2026/control/_lib/            その年度・科目で共通の計算（任意）
+courses/2026/control/02-second-order/
+courses/2027/control/...              新年度：2026/control をコピーして直したもの
+```
+- **新年度は、前年度の `<年度>/<科目>/` をフォルダごとコピーして直します。前年度のフォルダには触りません**（前年度の受講者の教材と書き込みがそのまま残ります）。
+- コピーした講義のフロントマターに `id:` があれば消し、`date` を新年度の授業日に直します（直し忘れは検証でエラー・警告になります）。
+- 講義が使うファイル（`_lib` の計算・画像・演習の環境 `_julia`）は、同じ `<年度>/<科目>/` の中に置きます。外を参照すると検証でエラーになります（共有すると、今年度の修正で前年度の教材まで変わるため）。
+- Claude Code に「2026 年度の制御工学を 2027 年度にコピーして」と頼めば、この手順で準備します。
 
 ### 4.3 書式の例
 ```markdown
@@ -233,7 +246,7 @@ export function secondOrderStep(w) {
    - PowerPoint：「ファイル」→「エクスポート」→「PDF/XPS の作成」
    - Keynote：「ファイル」→「書き出す」→「PDF」（「各ビルド段階を別々のページとして書き出す」を ON にするとアニメーションの途中経過もページになる）
    - PPTX を直接読み込むことはできません。必ず PDF にしてください。
-2. `courses/<科目>/<回>/slides.pdf` に置き、`lecture.md` に書く：
+2. `courses/<年度>/<科目>/<回>/slides.pdf` に置き、`lecture.md` に書く：
    ```markdown
    ---
    title: 第4回 ラプラス変換
@@ -262,7 +275,7 @@ export function secondOrderStep(w) {
 ### 4.5 Claude Code で作る
 このフォルダで Claude Code を起動し、例えば次のように依頼します（CLAUDE.md に規則が書いてあるので、それに従って作成・検証されます）。
 
-> 制御工学 第6回「二次遅れ系」の講義資料を courses/control/02-second-order に作って。
+> 制御工学 第6回「二次遅れ系」の講義資料を courses/2026/control/02-second-order に作って。
 > 伝達関数、減衰係数による応答の違い（スライダーで ζ を変えるステップ応答）、極配置（複素平面で極をドラッグ）を含めて。検証して、問題なければ commit して push して。
 
 ### 4.6 Julia の演習を入れる
@@ -271,8 +284,8 @@ export function secondOrderStep(w) {
 ```
 @exercise newton            ← ページには大きさ固定のカード。「開く」で問題・エディタ・採点の画面
 ```
-- 問題は講義フォルダの `exercises/newton.md`（問題文・ひな形・模範解答・テスト・別解・誤答）。PC で `python tools/exercise.py --content-dir courses courses/<科目>/<講義>` を実行すると、公式 Julia で模範解答・別解・誤答を確かめて `exercises/newton.json`（期待値つき。模範解答は入らない）を作ります。演習を直したら作り直してから push します（古いままだと公開されません）。
-- パッケージを使う演習は、科目のフォルダに `_julia/<環境>/`（Project.toml・Manifest.toml・warmup.jl）を置き、演習の先頭に `env: <環境>`。パッケージは最小限に（制御は ControlSystemsBase。数値解法は自分で書く）。
+- 問題は講義フォルダの `exercises/newton.md`（問題文・ひな形・模範解答・テスト・別解・誤答）。PC で `python tools/exercise.py --content-dir courses courses/<年度>/<科目>/<講義>` を実行すると、公式 Julia で模範解答・別解・誤答を確かめて `exercises/newton.json`（期待値つき。模範解答は入らない）を作ります。演習を直したら作り直してから push します（古いままだと公開されません）。
+- パッケージを使う演習は、年度・科目のフォルダ（`courses/<年度>/<科目>/`）に `_julia/<環境>/`（Project.toml・Manifest.toml・warmup.jl）を置き、演習の先頭に `env: <環境>`。パッケージは最小限に（制御は ControlSystemsBase。数値解法は自分で書く）。
 - **貼り付け**：既定では、ほかの場所からエディタへの貼り付けはできません。許すときは講義の先頭に `paste: on`（その講義の演習すべて）か、`@exercise newton paste=on`（その演習だけ）。Claude Code に「第3回の演習は貼り付けを許可して」と頼めば、この 1 行を直します。
 - **学生の準備**：Julia をインストール → 演習の画面の「PC の Julia との接続」から **Lectoryx ローカル実行ツール**（zip）を保存して展開 → `start-windows.cmd`（Mac は `start-mac.command`）をダブルクリック → ブラウザでライブラリが開いて「PC の Julia とつなぎました」と出れば完了（Chrome・Edge は最初に接続の許可を押す）。パッケージを使う演習は、初回だけ数分の準備があります（ネットワークが必要。以後はオフライン）。詳しくは `runner/README.md`。
 - **ブラウザ**：Chrome・Edge（・Firefox）。Safari は PC の Julia への接続を禁止しているので使えません。iPad では問題とコードを見るだけです。

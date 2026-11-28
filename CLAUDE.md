@@ -42,7 +42,7 @@ iPad + Apple Pencil で使う、大学・高専の数理系授業向けの講義
 - `@pdf` のページ ID は「接頭辞-PDF のページ番号」。使用済みの PDF の途中にページを挿入して差し替えると、以降の書き込みがずれる（追加は末尾か別ファイルで）。
 - `config.js` の `PAGE_WIDTH`、`ink/stroke.js` の `pressureFactor()`、ストロークの保存形式を変更しない。変更が必要なら `INK_FORMAT_VERSION` を上げ、移行処理を書く。
 - 教材の基本フォントサイズ（24px）や余白（`content.css`）を変えると既存講義の書き込みが全部ずれる。変える場合は講義ごとのクラス（`@page class=...`）で上書きする。
-- **講義 ID を変えない。** 書き込みのキーは「講義 ID ＋ページ ID」。講義 ID はフロントマターの `id:`、なければ教材ルートからのフォルダパス（`control/01-first-order-lag`）。使用済みの講義のフォルダを移動・改名するときは、フロントマターに `id: 元のパス` を書く。
+- **講義 ID を変えない。** 書き込みのキーは「講義 ID ＋ページ ID」。講義 ID はフロントマターの `id:`、なければ教材ルートからのフォルダパス（`2026/control/01-first-order-lag`）。使用済みの講義のフォルダを移動・改名するときは、フロントマターに `id: 元のパス` を書く（新年度にコピーした講義では消す。3.1）。
 - ウィジェットの操作部品（slider/number/checkbox/select）とドラッグ点の値は「ページ内のウィジェット番号:名前」と **作成順** で保存・復元される。使用済みの widgets.js で部品の順序を入れ替えない（追加は末尾に）。
 - 演習の ID（`@exercise <id>` と `exercises/<id>.md` の `id:`）を変えない。書いたコードと採点の結果は「講義 ID ＋ページ ID ＋演習 ID」で保存される。
 - 互換性を保つもの（変えるなら移行処理と版の管理を書く）：IndexedDB `lecture-web` のストア名とキー、`PageRecord` の形式（`exercises` を含む）、演習の JSON（`format: lectoryx-exercise`, `version: 1`）、実行ツールとページの通信（`PROTOCOL`、値の共通形式 `core/exercise/value.js` ⇔ `runner/pkgs/LectoryxWorker/src/JLValue.jl`）、ペアリングの保存先（localStorage `lectoryx.runner`）、Cache Storage の名前（`lw-app-<版>`, `lw-lec-<版>`, `lw-meta`）、端末内の教材 URL `offline/<版>/<パス>`、`sw.js` とページのメッセージ（`status`, `skip-waiting`, `use-latest`）、`catalog.json` の形式。
@@ -123,9 +123,10 @@ lectures/                  公開デモ・テスト用の教材ルート（GitHu
 courses/                   授業の教材ルート（別の非公開リポジトリ。Lectoryx には含めない）
   site.json, README.md, CLAUDE.md, .github/workflows/publish.yml
                            （site.json の "includeDemo": true で、lectures/ の公開デモも一緒に配信する：教員の確認用）
-  <科目>/_lib/*.js         科目で共通の計算（widgets.js から相対 import。依存として自動で配信される）
-  <科目>/_julia/<環境>/     演習の教材の環境（Project.toml・Manifest.toml・warmup.jl）
-  <科目>/<NN-内容>/
+  <年度>/<科目>/            受講クラス（年度ごとに凍結。3.1）。例 2026/control/
+  <年度>/<科目>/_lib/*.js   その年度・科目で共通の計算（widgets.js から相対 import。依存として自動で配信される）
+  <年度>/<科目>/_julia/<環境>/  演習の教材の環境（Project.toml・Manifest.toml・warmup.jl）
+  <年度>/<科目>/<NN-内容>/
     lecture.md             本文
     widgets.js             インタラクティブ部品（任意）
     media/                 画像・動画（中身はすべて配信される）
@@ -146,17 +147,24 @@ tools/serve.py             開発用サーバ（catalog.json と sw.js をその
 
 ## 3. 講義資料の作り方（手順）
 
-1. `lectures/_template/` を **`courses/<科目>/<NN-内容>/`** にコピー（例: `courses/control/02-second-order/`）。フォルダ名は英数字・`-`・`_`（`courses/` からのパスが講義 ID になる）。
-2. `lecture.md` を書く（下記の書式）。フロントマターの `title`・`course`・`lecture`・`date` がライブラリの表示・分類に使われる。インタラクティブ部品が要るなら `widgets.js` に関数を書く。
-   演習（Julia）を入れるなら `exercises/<id>.md` を書き、`python tools/exercise.py --content-dir courses courses/<科目>/<NN-内容>` で期待値を作る（4.9。PC に Julia が必要。演習を直したら毎回）。
+1. `lectures/_template/` を **`courses/<年度>/<科目>/<NN-内容>/`** にコピー（例: `courses/2026/control/02-second-order/`）。フォルダ名は英数字・`-`・`_`（`courses/` からのパスが講義 ID になる）。
+2. `lecture.md` を書く（下記の書式）。フロントマターの `title`・`course`・`lecture`・`date` がライブラリの表示・分類に使われる（年度はフォルダで決まる）。インタラクティブ部品が要るなら `widgets.js` に関数を書く。
+   演習（Julia）を入れるなら `exercises/<id>.md` を書き、`python tools/exercise.py --content-dir courses courses/<年度>/<科目>/<NN-内容>` で期待値を作る（4.9。PC に Julia が必要。演習を直したら毎回）。
 3. **教材一覧への登録は不要**（`lecture.md` があるフォルダは自動で一覧に載る。公開したくないものは `draft: true`）。
 4. `python tools/build.py --check --content-dir courses` で検証する（ページ ID の欠落・重複、存在しないファイル・ウィジェット、外部 URL の import などをエラーにする。エラーがあると配信されない）。デモ教材（`lectures/`）は `python tools/build.py --check`。
-5. `python tools/serve.py` で起動し、`http://localhost:8000/lecture.html?l=control/02-second-order` で確認。
+5. `python tools/serve.py` で起動し、`http://localhost:8000/lecture.html?l=2026/control/02-second-order` で確認。
    - 確認は **横 1180×820（iPad Air 横向き）相当** で、各ページが 1 画面に収まるかを見る（収まらなくてもスクロールできるが、授業ではなるべく 1 画面）。
    - 1 画面の目安：論理サイズ 1024 × 約 670px（ツールバー除く）。本文 24px・行間 1.62 で 12〜14 行程度。
    - ヘッドレス確認例：`chrome --headless=new --window-size=1180,820 --screenshot=out.png "http://localhost:8000/lecture.html?l=...#3"`
 6. ユーザーに頼まれたら `courses/` で commit・push（push すると GitHub Actions が検証して `dist` に置き、iPad のライブラリの「更新を確認」で取得できる）。
 7. 共通システムを触った場合は 6.7 のテストを通す。
+
+### 3.1 年度・科目の管理（`courses/<年度>/<科目>/`）
+- `<年度>/<科目>/` が 1 つの受講クラス（その年度のその科目の受講者）。年度はフォルダで決まる（`date` の年度と違えば警告、`year:` と違えばエラー）。
+- **年度ごとに凍結する**。新年度は前年度の `<年度>/<科目>/` をフォルダごとコピーして直す。前年度のフォルダは触らない（前年度の受講者の教材・書き込みが変わらないように）。コピーしたら、フロントマターの `id:` を消し（残すと前年度と講義 ID が重複してエラー）、`date` を新年度に直す。
+- 講義が使うファイル（widgets.js の import 先・画像・演習の環境 `_julia`）は **同じ `<年度>/<科目>/` の中** に限る（外を参照するとエラー）。科目で共通の `_lib/`・`_julia/` も年度ごとに持つ（共有すると、今年度の修正で前年度の教材が変わる）。
+- 授業の教材を年度のフォルダで管理しているとき、年度のフォルダの外にある講義は警告になる。
+- 2026-11 に `control/`・`sme/` を `2026/` の下へ移した（書き込みを引き継ぐため、その 2 講義だけフロントマターに元のパスの `id:` がある）。
 
 ### 使用済みの教材を直すとき
 - 誤字・数式の修正は可（版が上がり、iPad で「更新」すると反映）。書き込みのあるページの内容が変わった場合、アプリは旧版を残して「旧版で開く」を可能にする（6.6）が、なるべくレイアウトが変わらない直し方にする。
@@ -179,10 +187,10 @@ tools/serve.py             開発用サーバ（catalog.json と sw.js をその
 title: 一次遅れ系の応答       # 講義名（ライブラリ・ページ一覧・タブに表示。必須）
 course: 制御工学               # 科目（ライブラリの分類）
 lecture: 第5回
-date: 2026-12-01              # 授業日（YYYY-MM-DD）。年度はここから自動（4 月始まり）
-year: 2026                    # 年度を明示する場合（任意）
+date: 2026-12-01              # 授業日（YYYY-MM-DD）。年度のフォルダの外（デモ）では年度もここから（4 月始まり）
+year: 2026                    # 年度を明示する場合（任意。courses/<年度>/ ではフォルダの年度と一致させる）
 order: 5                      # 科目内の並び順（任意。省略時は date 順）
-id: control/01-first-order-lag   # 講義 ID（任意。省略時はフォルダパス。フォルダを移したときだけ書く）
+id: control/01-first-order-lag   # 講義 ID（任意。省略時はフォルダパス。使用済みの講義のフォルダを移したときだけ書く。新年度にコピーしたら消す）
 draft: true                   # 公開しない（任意）
 assets:                       # 本文から参照していないが配信したいファイル（任意。講義フォルダからの glob）
   - data/*.csv
@@ -267,7 +275,7 @@ widgets: widgets.js           # 省略時 widgets.js（false で読み込まな�
 **ファイル**
 - `<講義>/exercises/<id>.md`：問題（下の書式）。模範解答・別解・誤答を含むので **配信しない**。
 - `<講義>/exercises/<id>.json`：`python tools/exercise.py` が作る（問題文・ひな形・テスト・期待値。模範解答は入らない）。これを配信する。**演習を直したら必ず作り直す**（古いと `tools/build.py` がエラーにする）。
-- 教材の環境（パッケージを使う演習だけ）：`<科目>/_julia/<環境>/Project.toml`・`Manifest.toml`（版を固定）・`warmup.jl`（よく使う呼び出し。事前コンパイルして最初の実行を速くする。`using` は書かない）。演習の先頭に `env: <環境>`。**パッケージは最小限に**：制御は ControlSystemsBase（ControlSystems.jl 本体は約 1GB で、事前コンパイルにも失敗した）、数値解法（オイラー法・RK4 など）は自分で書く前提でパッケージを使わない。
+- 教材の環境（パッケージを使う演習だけ）：`<年度>/<科目>/_julia/<環境>/Project.toml`・`Manifest.toml`（版を固定）・`warmup.jl`（よく使う呼び出し。事前コンパイルして最初の実行を速くする。`using` は書かない）。演習の先頭に `env: <環境>`。**パッケージは最小限に**：制御は ControlSystemsBase（ControlSystems.jl 本体は約 1GB で、事前コンパイルにも失敗した）、数値解法（オイラー法・RK4 など）は自分で書く前提でパッケージを使わない。
 
 **書式**（Julia のコードは標準の Julia のまま。独自の構文・互換の関数は加えない）
 ````markdown
@@ -293,7 +301,7 @@ env: control            ← 教材の環境（任意）
   - テストの名前は学生へのヒントになるように書く。例は `lectures/demo/julia-exercise/`。
 - テストは「学生のコード＋テストのコード」を実行して判定する。`value`：最後の値を期待値と比べる（許容誤差 `rtol` `atol`、`type` で型も比べる）／`assert`：true なら合格／`output`：表示した文字列／`error`：エラーになれば合格。`hidden`：学生に内容を見せない（ただし JSON には入るので、見ようと思えば見られる）。
 - 毎回まっさらな Julia で、REPL と同じソフトスコープで実行する。標準入力（`readline`）は使えない。
-- `python tools/exercise.py --content-dir courses courses/<科目>/<NN-内容>`：模範解答はすべて合格・別解もすべて合格・誤答はどれかで不合格、を公式 Julia で確かめてから JSON を書く（通らなければ書かない）。期待値の作り方は学生の採点と同じ（実行ツールの `--batch`）。
+- `python tools/exercise.py --content-dir courses courses/<年度>/<科目>/<NN-内容>`：模範解答はすべて合格・別解もすべて合格・誤答はどれかで不合格、を公式 Julia で確かめてから JSON を書く（通らなければ書かない）。期待値の作り方は学生の採点と同じ（実行ツールの `--batch`）。
 
 **貼り付けの制限**（既定は **貼り付けできない**。下ほど優先。どれも 1 行で、期待値の作り直しは不要）
 - 講義ごと：`lecture.md` のフロントマター `paste: on`（その講義の演習すべてで貼り付けを許す）／`paste: off`
@@ -367,14 +375,14 @@ const p = w.plot({ width, height, x:[xmin,xmax], y:[ymin,ymax], xlabel, ylabel, 
 `linspace(a,b,n)`, `range(a,b,step)`, `rk4(f, y0, t0, t1, n)`（スカラー/配列, `{t, y}` を返す）,
 複素数 `cx(re,im)`, `cadd`, `csub`, `cmul`, `cdiv`, `cabs`, `carg`, `cconj`, `cexp`, `cpolar(r,θ)`, `roots2(a,b,c)`,
 表示 `fmt(x, 桁)`（負号 −）, `cfmt(z, 桁)`（a ± jb）, `clamp`, `lerp`。
-講義・科目で共通の計算（伝達関数の周波数応答など）は `courses/<科目>/_lib/*.js` に置き、widgets.js から相対 import する（`core/` には置かない）。
+講義・科目で共通の計算（伝達関数の周波数応答など）は `courses/<年度>/<科目>/_lib/*.js` に置き、widgets.js から相対 import する（`core/` には置かない）。
 
 ### 5.5 ウィジェットの規則
 - サイズは固定（`width`/`height` を明示）。出力欄も固定幅。値の変化で高さが変わらないこと。
 - 1 ページの重い計算は `render` 内で 10ms 以下に。ODE などはステップ数を抑えるか、パラメータ変更時だけ計算してキャッシュ。
 - グラフの点のドラッグ以外で、ページ上の指ジェスチャを奪わない（`touch-action` を勝手に変えない）。
 - グローバル変数・`window` を汚さない。タイマーは `w.animation` を使う（ページ離脱で止まる）。
-- 外部 URL を使わない（CDN の import・外部 API・Web フォント）。共通の計算は `<教材ルート>/<科目>/_lib/` に置いて相対 import。データファイルは `media/` か `assets:` に入れて `new URL('media/x.csv', import.meta.url)` などで読む。
+- 外部 URL を使わない（CDN の import・外部 API・Web フォント）。共通の計算は `<教材ルート>/<年度>/<科目>/_lib/` に置いて相対 import。データファイルは `media/` か `assets:` に入れて `new URL('media/x.csv', import.meta.url)` などで読む。
 - 操作部品・ドラッグ点の値はページごとに自動保存・復元される（次に開いたときも同じ状態。メニュー「このページの数値実験を初期状態に戻す」でリセット）。部品は毎回同じ順序で作る。
 
 ---

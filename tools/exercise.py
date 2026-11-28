@@ -4,7 +4,7 @@
 
     python tools/exercise.py                          lectures/ の演習すべて（期待値が古いものだけ作り直す）
     python tools/exercise.py --content-dir courses    courses/ の演習
-    python tools/exercise.py courses/control/03-pid   講義フォルダ（または演習ファイル）を指定
+    python tools/exercise.py courses/2026/control/03-pid   講義フォルダ（または演習ファイル）を指定
       --force       最新のものも作り直す
       --julia PATH  使う Julia（既定は PATH の julia）
       --home DIR    実行ツールの作業フォルダ（既定 ~/.lectoryx。教材の環境のパッケージをここに用意する）
@@ -150,15 +150,26 @@ def env_spec(env_dir: Path, name: str):
     return {'name': name, 'project': get('Project.toml'), 'manifest': get('Manifest.toml'), 'warmup': get('warmup.jl')}
 
 
-def source_hash(md: Path, content_root: Path) -> str:
-    """演習ファイルと教材の環境のハッシュ（JSON の source。tools/build.py が古さの確認に使う）"""
-    text = read_text(md)
+def env_name(text: str):
+    """演習ファイルのフロントマターの env:（なければ None）"""
     m = re.match(r'---\n(.*?)\n---\n', text, re.S)
-    env = None
     if m:
         for line in m.group(1).split('\n'):
             if line.strip().startswith('env:'):
-                env = line.split(':', 1)[1].strip().strip('"\'') or None
+                return line.split(':', 1)[1].strip().strip('"\'') or None
+    return None
+
+
+def env_dir(md: Path, content_root: Path):
+    """演習が使う教材の環境のフォルダ（env: がなければ None）"""
+    env = env_name(read_text(md))
+    return find_env(md, env, content_root) if env else None
+
+
+def source_hash(md: Path, content_root: Path) -> str:
+    """演習ファイルと教材の環境のハッシュ（JSON の source。tools/build.py が古さの確認に使う）"""
+    text = read_text(md)
+    env = env_name(text)
     parts = [f'{FORMAT}-{VERSION}', text]
     if env:
         s = env_spec(find_env(md, env, content_root), env)

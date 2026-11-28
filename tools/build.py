@@ -49,6 +49,7 @@ MAX_FILE_BYTES = 95 * 1024 * 1024        # GitHub の 1 ファイル上限（100
 WARN_FILE_BYTES = 30 * 1024 * 1024
 PAGE_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.\-]*$')
 LECTURE_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.\-/]*$')
+YEAR_DIR_RE = re.compile(r'^\d{4}$')      # 年度のフォルダ（courses/<年度>/<科目>/<講義>）
 
 
 # ---------------------------------------------------------------
@@ -345,6 +346,24 @@ def academic_year(date: str):
     return y if mo >= 4 else y - 1
 
 
+def cohort_of(path: str):
+    """講義のパス <年度>/<科目>/<講義> → (年度, 受講クラス '<年度>/<科目>')。
+    授業の教材は年度・科目のフォルダごとに固定する（新年度はフォルダごとコピーして直す。前年度は触らない）。
+    年度のフォルダの外（公開デモなど）は (None, None)、科目のフォルダがなければ (年度, None)。"""
+    parts = path.split('/')
+    if not YEAR_DIR_RE.match(parts[0]):
+        return None, None
+    return int(parts[0]), ('/'.join(parts[:2]) if len(parts) >= 3 else None)
+
+
+def is_under(p: Path, d: Path) -> bool:
+    try:
+        p.resolve().relative_to(d.resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def check_exercise(folder: Path, ex_id: str, content_root: Path):
     """@exercise <id> の検証。(エラー or None, 配信する exercises/<id>.json or None)"""
     if not re.fullmatch(r'[A-Za-z0-9_-]+', ex_id or ''):
@@ -396,6 +415,18 @@ def scan_lecture(folder: Path, content_root: Path):
             (errors if k == 'title' else warnings).append(f'フロントマターに {k}: がありません')
     if meta.get('date') and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(meta['date'])):
         warnings.append(f'date は YYYY-MM-DD で書いてください: {meta["date"]}')
+
+    # 年度・科目（<年度>/<科目>/<講義>）。年度はフォルダで決まる
+    folder_year, cohort = cohort_of(path)
+    year = meta.get('year') if isinstance(meta.get('year'), int) else academic_year(meta.get('date'))
+    if folder_year is not None:
+        if cohort is None:
+            errors.append(f'年度のフォルダの直下には置けません（{folder_year}/<科目>/<講義> にしてください）')
+        if isinstance(meta.get('year'), int) and meta['year'] != folder_year:
+            errors.append(f'year: {meta["year"]} がフォルダの年度（{folder_year}）と違います')
+        elif year is not None and year != folder_year:
+            warnings.append(f'date: {meta.get("date")} は {folder_year} 年度ではありません（前年度からコピーしたときは date を直してください）')
+        year = folder_year
 
     # ページ ID
     seen_ids = {}
@@ -449,6 +480,15 @@ def scan_lecture(folder: Path, content_root: Path):
             errors.append(err)
         if jf:
             files.add(jf)
+        em = folder / 'exercises' / f'{ex_id}.md'
+        if cohort and em.is_file():
+            try:
+                d = exercise_tool.env_dir(em, content_root)
+            except exercise_tool.ExerciseError:
+                d = None   # 環境が見つからないことは check_exercise が報告する
+            if d is not None and not is_under(d, content_root / cohort):
+                errors.append(f'@exercise {ex_id}: 教材の環境 {rel(d.resolve(), content_root.resolve())} が同じ年度・科目のフォルダ'
+                              f'（{cohort}/）の外にあります（{cohort}/_julia/ にコピーしてください）')
 
     for kind, u in md_refs(pages):
         p = (folder / u).resolve()
@@ -488,6 +528,12 @@ def scan_lecture(folder: Path, content_root: Path):
         elif size > WARN_FILE_BYTES:
             warnings.append(f'{rp}: {size / 1e6:.0f} MB（ダウンロードに時間がかかります）')
         out_files.append({'path': rp, 'size': size, 'hash': sha256(f)})
+    if cohort:
+        # 前年度の教材が今年度の修正で変わらないように、使うファイルは同じ年度・科目のフォルダの中に限る
+        for f in out_files:
+            if not f['path'].startswith(cohort + '/'):
+                errors.append(f'{f["path"]}: 同じ年度・科目のフォルダ（{cohort}/）の外のファイルは使えません'
+                              f'（共通の _lib などは {cohort}/ の中にコピーしてください）')
 
     used = {f.resolve() for f in files}
     # 演習の元のファイル（exercises/*.md。模範解答を含む）は配信しないのが正しいので数えない
@@ -504,7 +550,8 @@ def scan_lecture(folder: Path, content_root: Path):
         'course': str(meta.get('course') or ''),
         'lecture': str(meta.get('lecture') or ''),
         'date': str(meta.get('date') or ''),
-        'year': meta.get('year') if isinstance(meta.get('year'), int) else academic_year(meta.get('date')),
+        'year': year,
+        'cohort': cohort,          # 受講クラス '<年度>/<科目フォルダ>'（年度のフォルダの外は None）
         'order': meta.get('order') if isinstance(meta.get('order'), (int, float)) else None,
         'note': str(meta.get('note') or ''),
         'pages': n_pages,
@@ -559,12 +606,22 @@ def build_catalog(use_git=False, content_root=None):
     if site.get('includeDemo') is True and demo_root != content_root:
         have = {rel(f, content_root) for f, _ in folders}
         folders += [(f, demo_root) for f in find_lectures(demo_root) if rel(f, demo_root) not in have]
+    # 授業の教材を年度・科目のフォルダで管理しているか（1 件でもあれば、外にある講義を警告する）
+    by_year = any(cohort_of(rel(f, root))[0] is not None for f, root in folders if root == content_root)
     for folder, root in folders:
         r = scan_lecture(folder, root)
         e = r['entry']
         if e['id'] in ids:
-            r['errors'].append(f'講義 ID "{e["id"]}" が {ids[e["id"]]} と重複しています（フロントマターの id: を変えてください）')
+            other = ids[e['id']]
+            y0, y1 = cohort_of(other)[0], cohort_of(e['path'])[0]
+            if y0 is not None and y1 is not None and y0 != y1:
+                r['errors'].append(f'講義 ID "{e["id"]}" が {other} と重複しています（前年度からコピーした講義は、フロントマターの id: を'
+                                   f'消してください。講義 ID はフォルダのパスになります）')
+            else:
+                r['errors'].append(f'講義 ID "{e["id"]}" が {other} と重複しています（フロントマターの id: を変えてください）')
         ids.setdefault(e['id'], e['path'])
+        if by_year and root == content_root and cohort_of(e['path'])[0] is None:
+            r['warnings'].append('年度・科目のフォルダ（<年度>/<科目>/<講義>）の外にあります（年度ごとの管理の対象になりません）')
         e['updated'] = (git_updated(r['abs_files'], root) if use_git else None) or mtime_updated(r['abs_files'])
         reports.append(r)
         if root != content_root:
