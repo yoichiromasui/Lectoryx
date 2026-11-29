@@ -11,7 +11,7 @@ iPad + Apple Pencil で使う、大学・高専の数理系授業向けの講義
 - `yoichiromasui/Lectoryx`（**公開**）：このフォルダ。アプリ本体・ツール・テスト・公開デモ教材（`lectures/`）。push → GitHub Pages（`https://yoichiromasui.github.io/Lectoryx/`）。
 - 教材用（**非公開**、例 `yoichiromasui/Lectoryx-courses`）：このフォルダの中の `courses/`（Lectoryx の `.gitignore` で除外した別の git リポジトリ）。push → `courses/.github/workflows/publish.yml` が Lectoryx の `tools/build.py` で検証して `dist` ブランチへ。iPad は GitHub API から Fine-grained トークン（Contents 読み取りのみ）で取得。
 - **授業の教材は必ず `courses/` に作る**。`lectures/` に置くと公開される（`lectures/` は誰が見てもよいデモとテスト用だけ）。
-- git 操作は対象のリポジトリで行う（教材は `cd courses` してから commit・push。アプリはこのフォルダで）。commit・push はユーザーに頼まれたときだけ。
+- git 操作は対象のリポジトリで行う（教材は `cd courses` してから commit・push。アプリはこのフォルダで）。commit・push の規則は 8 章（`main` に直接 push してよい。重大な問題が起きそうなときは事前に確認）。
 このファイルは、Claude Code で **講義資料を作るとき** と **共通システムを改修するとき** の規則をまとめたもの。
 開発の状況・未完了の作業・既知の不具合・これまでの設計判断とその理由は **`docs/DEVELOPMENT.md`**（作業を始める前に読む。区切りのよいところで更新する）。
 
@@ -159,7 +159,7 @@ tools/serve.py             開発用サーバ（catalog.json と sw.js をその
    - 確認は **横 1180×820（iPad Air 横向き）相当** で、各ページが 1 画面に収まるかを見る（収まらなくてもスクロールできるが、授業ではなるべく 1 画面）。
    - 1 画面の目安：論理サイズ 1024 × 約 670px（ツールバー除く）。本文 24px・行間 1.62 で 12〜14 行程度。
    - ヘッドレス確認例：`chrome --headless=new --window-size=1180,820 --screenshot=out.png "http://localhost:8000/lecture.html?l=...#3"`
-6. ユーザーに頼まれたら `courses/` で commit・push（push すると GitHub Actions が検証して `dist` に置き、iPad のライブラリの「更新を確認」で取得できる）。
+6. `courses/` で commit・push（8 章。push すると GitHub Actions が検証して `dist` に置き、iPad のライブラリの「更新を確認」で取得できる）。
 7. 共通システムを触った場合は 6.7 のテストを通す。
 
 ### 3.1 年度・科目の管理（`courses/<年度>/<科目>/`）
@@ -516,7 +516,7 @@ LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downlo
 - テストの準備は `pip install websocket-client` だけ。`tests/run_page.py`・`tests/e2e_prod.py` は root のとき Chrome に `--no-sandbox`、Linux では `--disable-dev-shm-usage` を自動で付ける。バックグラウンドで起動したサーバは環境の保存に含まれないので、`run_page.py` は必要なら開発用サーバを自分で起動する。
 - **教材（`courses/`）はクローンされない**（別の非公開リポジトリ）。授業の教材を作る・直すときは、教材のリポジトリをセッションに加える（非公開リポジトリには GitHub App のアクセスが要る）。教材のリポジトリだけで作業するときは、CI と同じく Lectoryx を `_lectoryx/` にクローンして `python _lectoryx/tools/build.py --check --content-dir .` で検証する（`_lectoryx/` は教材のリポジトリの `.gitignore` で除外済み）。開発用サーバで教材も見るには、Lectoryx の直下に `courses` という名前で置く（リンクでもよい。`.gitignore` で除外済み）。
 - **演習（`exercises/<id>.md`）を直したら `tools/exercise.py` を実行する**（クラウドでは上の手順で Julia を入れてから。入れられないときはローカルで）。期待値（`.json`）が古いままだと `tools/build.py` がエラーにして配信されない。問題文・ひな形だけの修正でも同じ（ハッシュで照合する）。
-- git：作業ごとにブランチを作って push し、プルリクエストで main に入れる（main への直接の push・force push はユーザーに頼まれたときだけ）。コミットの作者のメールは GitHub の noreply アドレス（個人のメールアドレスを使わない）。
+- git：個人開発なので、作業の区切りで `main` に直接 commit・push してよい（ブランチ・プルリクエストは不要。2026-11-29 に所有者が決定）。ただし重大な問題が起きそうなときは、事前にユーザーに確認する（例：force push・履歴の書き換え、ブランチ・ファイルの大量削除、リポジトリの公開設定、授業で使っている人に影響する変更（配信・保存形式・互換性）、秘密情報が入るおそれ）。`main` に push すると GitHub Pages に公開され（教材は `dist` に配信され）、iPad で「更新」を押すと届くので、push の前に 6.7 のテスト（関係するもの）を通す。コミットの作者のメールは GitHub の noreply アドレス（個人のメールアドレスを使わない）。
 - 秘密情報：iPad 用のアクセストークン・実行ツールの合言葉（`~/.lectoryx/token`）・学生の情報は、リポジトリにもクラウドの環境変数にも入れない（環境変数はその環境を使う人がだれでも読める）。
 - ユーザーごとの設定（`~/.claude/`）はクラウドに引き継がれない。守ってほしい規則はこのファイルか `docs/DEVELOPMENT.md` に書く。
 
