@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -399,6 +400,69 @@ def check_exercise(folder: Path, ex_id: str, content_root: Path):
     return None, jf
 
 
+# ---------------------------------------------------------------
+# PDF のページ数（教材一覧に出すページ数を，@pdf で展開されるページまで含めて数える）
+# ---------------------------------------------------------------
+_PDF_COUNT_CACHE = {}
+
+
+def pdf_page_count(path: Path):
+    """PDF のページ数．外部ライブラリを使わず，ページの木の根の /Count（最大のもの）か /Type /Page の数から読む．
+    圧縮されたオブジェクトのストリーム（/ObjStm）の中も見る．読めなければ None．"""
+    key = str(path)
+    if key in _PDF_COUNT_CACHE:
+        return _PDF_COUNT_CACHE[key]
+    try:
+        data = path.read_bytes()
+    except OSError:
+        _PDF_COUNT_CACHE[key] = None
+        return None
+    chunks = [data]
+    if b'/ObjStm' in data:   # 圧縮されたオブジェクトの中にページの木があることがある
+        for m in re.finditer(rb'/Type\s*/ObjStm\b', data):
+            st = data.find(b'stream', m.end())
+            if st < 0:
+                continue
+            st += 6
+            st += 2 if data[st:st + 2] == b'\r\n' else 1
+            en = data.find(b'endstream', st)
+            try:
+                chunks.append(zlib.decompress(data[st:en]))
+            except zlib.error:
+                pass
+    counts = [int(x) for c in chunks for x in re.findall(rb'/Type\s*/Pages\b[^>]*?/Count\s+(\d+)', c)]
+    counts += [int(x) for c in chunks for x in re.findall(rb'/Count\s+(\d+)[^>]*?/Type\s*/Pages\b', c)]
+    n = max(counts) if counts else sum(len(re.findall(rb'/Type\s*/Page(?![s\w])', c)) for c in chunks)
+    _PDF_COUNT_CACHE[key] = n if n > 0 else None
+    return _PDF_COUNT_CACHE[key]
+
+
+def parse_page_range(spec, n: int):
+    """@pdf の pages= を展開する（core/content/pdf.js の parseRange と同じ規則）"""
+    if spec is None or spec == '' or spec is True:
+        return list(range(1, n + 1))
+    out = []
+    for part in str(spec).split(','):
+        m = re.fullmatch(r'\s*(\d*)\s*(-?)\s*(\d*)\s*', part)
+        if not m or (not m.group(1) and not m.group(3)):
+            continue
+        a = int(m.group(1)) if m.group(1) else 1
+        b = (int(m.group(3)) if m.group(3) else n) if m.group(2) else a
+        out += list(range(max(1, a), min(n, b) + 1))
+    return out
+
+
+def pdf_block_pages(folder: Path, pdf: dict) -> int:
+    """@pdf の1行が展開されるページ数（PDF を読めなければ 1 と数える）"""
+    f = pdf['_'][0] if pdf.get('_') else pdf.get('src')
+    if not f:
+        return 1
+    n = pdf_page_count((folder / str(f)).resolve())
+    if not n:
+        return 1
+    return len(parse_page_range(pdf.get('pages'), n))
+
+
 def scan_lecture(folder: Path, content_root: Path):
     path = rel(folder, content_root)
     errors, warnings, info = [], [], []
@@ -436,7 +500,7 @@ def scan_lecture(folder: Path, content_root: Path):
             pid = p['pdf'].get('id', p['opts'].get('id'))
             if pid is None:
                 warnings.append(f'{i} ページ目の @pdf に id= がありません（ファイル名が接頭辞になります。ファイル名を変えると書き込みが外れます）')
-            n_pages += 1
+            n_pages += pdf_block_pages(folder, p['pdf'])   # PDF から展開されるページをすべて数える
             continue
         n_pages += 1
         pid = p['opts'].get('id')
