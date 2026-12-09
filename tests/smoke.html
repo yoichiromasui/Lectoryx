@@ -588,7 +588,7 @@ async function run() {
     check('ピンチ：指の間の点はその場にとどまる', Math.hypot(L1.x - L0.x, L1.y - L0.y) < 2, `${JSON.stringify(L0)} -> ${JSON.stringify(L1)}`);
     check('拡大中は左右にもスクロールできる', v.stage.classList.contains('lw-zoomed') && v.stage.scrollWidth > v.stage.clientWidth + 10 && v.stage.scrollLeft > 0,
       `sw=${v.stage.scrollWidth} cw=${v.stage.clientWidth} left=${v.stage.scrollLeft}`);
-    check('拡大すると書き込みを高い解像度で描き直す（位置は同じ）', v.layer('pen').r > r0 && inkPixel(win, 'pen', 450, 400) > 0, `r ${r0} -> ${v.layer('pen').r}`);
+    check('拡大しても書き込みの解像度は変えない（描き直さない．位置は同じ）', v.layer('pen').r === r0 && inkPixel(win, 'pen', 450, 400) > 0, `r ${r0} -> ${v.layer('pen').r}`);
     // 拡大中の指 1 本の横の動きはスクロール（ページを送らない）
     {
       const id = nextId++;
@@ -619,6 +619,44 @@ async function run() {
     v.next();
     check('ページを切り替えると等倍に戻る', v.index === 1 && v.zoom === 1 && v.stage.scrollLeft === 0 && !v.stage.classList.contains('lw-zoomed'),
       `index=${v.index} zoom=${v.zoom}`);
+    v.show(0);
+    // 倍率のボタン（拡大中だけ出る。タップで等倍に戻す）
+    v.setZoom(2);
+    const zb = win.document.querySelector('.lw-zoombtn');
+    check('拡大中は倍率のボタンが出る', !!zb && win.getComputedStyle(zb).display !== 'none' && zb.textContent.includes('2.0'), `text=${zb?.textContent}`);
+    {
+      const id = nextId++;
+      const r = zb.getBoundingClientRect();
+      const o = (buttons) => ({ bubbles: true, cancelable: true, pointerId: id, pointerType: 'mouse', isPrimary: true, clientX: r.left + 5, clientY: r.top + 5, buttons });
+      zb.dispatchEvent(new win.PointerEvent('pointerdown', o(1)));
+      zb.dispatchEvent(new win.PointerEvent('pointerup', o(0)));
+    }
+    check('倍率のボタンで等倍に戻る（ボタンは消える）', v.zoom === 1 && win.getComputedStyle(zb).display === 'none', `zoom=${v.zoom}`);
+    // 拡大中：横に端までスクロールした所からのスワイプでページを送る（途中ではスクロールのまま）
+    const swipe1 = (x0, x1) => {   // 表示中のページの教材に送る（ページを切り替えると前の教材の要素は外れる）
+      const id = tid++;
+      const tg = win.document.querySelector('.lw-page .lw-content') || target;
+      const t0 = new win.Touch({ identifier: id, target: tg, clientX: x0, clientY: cy, radiusX: 10, radiusY: 10 });
+      const t1 = new win.Touch({ identifier: id, target: tg, clientX: x1, clientY: cy, radiusX: 10, radiusY: 10 });
+      const ev = (type, touches, changed) => tg.dispatchEvent(new win.TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: changed }));
+      ev('touchstart', [t0], [t0]);
+      ev('touchmove', [t1], [t1]);
+      ev('touchend', [], [t1]);
+    };
+    v.setZoom(2);
+    v.stage.scrollLeft = (v.stage.scrollWidth - v.stage.clientWidth) / 2;
+    swipe1(cx + 300, cx - 300);
+    await sleep(500);
+    check('拡大中：横スクロールの途中ではスワイプでページを送らない', v.index === 0 && v.zoom > 1, `index=${v.index} zoom=${v.zoom}`);
+    v.stage.scrollLeft = v.stage.scrollWidth;
+    swipe1(cx + 300, cx - 300);
+    await sleep(600);
+    check('拡大中：右端から左へ払うと次のページ（等倍に戻る）', v.index === 1 && v.zoom === 1, `index=${v.index} zoom=${v.zoom}`);
+    v.setZoom(2);
+    v.stage.scrollLeft = 0;
+    swipe1(cx - 300, cx + 300);
+    await sleep(600);
+    check('拡大中：左端から右へ払うと前のページ', v.index === 0 && v.zoom === 1, `index=${v.index} zoom=${v.zoom}`);
     v.show(0);
   } else {
     check('ピンチで拡大（Touch 非対応のため省略）', true);

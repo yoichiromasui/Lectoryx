@@ -302,6 +302,22 @@ body.lw-compact.lw-pagebtns-on .lw-pagebtns { display: flex; }
 }
 .lw-pagebtn:active { background: rgba(40, 44, 56, 0.2); }
 .lw-pagebtn:disabled { opacity: 0.3; cursor: default; }
+/* 拡大中の倍率のボタン（タップで等倍に戻す。core/ui/pagebuttons.js）。ページ送りボタンの右，表示中はいつも出す */
+.lw-zoombtn {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 9;
+  display: none;
+  width: auto;
+  padding: 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(40, 44, 56, 0.7);
+  white-space: nowrap;
+}
+body.lw-zoomed-page .lw-zoombtn { display: flex; }
+body.lw-compact.lw-pagebtns-on .lw-zoombtn { left: calc(12px + 46px * 2 + 8px + 10px + env(safe-area-inset-left)); }
 
 @media (max-width: 900px) {
   :root { --tb-h: 46px; }

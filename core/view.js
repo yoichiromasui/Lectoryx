@@ -57,7 +57,8 @@ export class PageView extends Emitter {
 
     const view = this;
     this.widgetEnv = {
-      get scale() { return view.scale; },
+      // グラフのキャンバスの解像度の基準．拡大率は含めない（拡大しても描き直さない．inkResolution と同じ考え方）
+      get scale() { return view.fit || view.scale; },
       get dpr() { return view.dpr; },
       renderer: lecture.renderer,
       lectureBase: lecture.base,
@@ -73,7 +74,10 @@ export class PageView extends Emitter {
 
   // ---- 参照 ----
   layer(kind) { return kind === 'hl' ? this.hl : this.pen; }
-  get inkResolution() { return Math.min(MAX_INK_RESOLUTION, this.scale * this.dpr); }
+  // 書き込み・PDF・レーザーのキャンバスの解像度（実ピクセル / 論理px）．画面に合わせた倍率（fit）で決め，拡大率は含めない．
+  // 拡大を確定するたびに解像度を上げて全部を描き直すと，iPad では大きなキャンバスの作り直しで画面の更新が数秒止まった
+  // （2026-12，授業で「拡大すると止まりやすい」）．拡大中のキャンバスは少しぼやけるが，教材の文字・数式は DOM なのでくっきりしたまま．
+  get inkResolution() { return Math.min(MAX_INK_RESOLUTION, (this.fit || this.scale) * this.dpr); }
 
   /** 表示中の論理 y 範囲（margin は画面高さに対する比） */
   visibleRange(margin = 0) {
@@ -383,6 +387,8 @@ export class PageView extends Emitter {
     const s = fit * this.zoom;
     const dpr = window.devicePixelRatio || 1;
     const scaleChanged = Math.abs(s - this.scale) > 1e-4 || dpr !== this.dpr;
+    const resChanged = this._resFit == null || Math.abs(fit - this._resFit) > 1e-4 || dpr !== this.dpr;   // 解像度が変わる（拡大率だけの変化では変わらない）
+    this._resFit = fit;
     const logicalTop = this.stage.scrollTop / this.scale;
     this.fit = fit;
     this.scale = s;
@@ -405,12 +411,12 @@ export class PageView extends Emitter {
     this.hl.setGeometry(PAGE_WIDTH, H, this.inkResolution);
     this.pen.setGeometry(PAGE_WIDTH, H, this.inkResolution);
 
-    if (scaleChanged) {
-      this.stage.scrollTop = logicalTop * s;
+    if (scaleChanged) this.stage.scrollTop = logicalTop * s;
+    if (resChanged) {   // 画面の大きさ・回転が変わったとき．拡大・縮小だけではグラフも PDF も描き直さない
       for (const w of c.widgets) w.resize();
       this.updatePdf();
-      this.emit('scale', s);
     }
+    if (scaleChanged) this.emit('scale', s);
     this.updateTiles();
   }
 

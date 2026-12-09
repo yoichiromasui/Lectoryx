@@ -5,6 +5,8 @@
 //   誤動作を防ぐため、次のときだけ反応する：
 //     ・短いタップ（押してから 0.6 秒以内に離す）で、押した位置からほとんど動かしていない
 //     ・指の場合：接触が小さい（手のひらでない）、ペンで書いている最中・直後でない
+// 拡大中の倍率のボタン（「1.5 倍」）も同じ所に置く（授業モードかどうかによらず，拡大している間だけ表示）。
+//   タップで等倍に戻す（拡大中は指のスワイプでページを送れないので，止まったように見えた。2026-12）。
 // =============================================================
 import { h } from '../util.js';
 import { ICONS } from './icons.js';
@@ -22,13 +24,20 @@ export class PageButtons {
     this.nextBtn = this._button('next', '次のページ', () => view.next());
     this.el = h('div', { class: 'lw-pagebtns' }, this.prevBtn, this.nextBtn);
     root.appendChild(this.el);
+    this.zoomBtn = this._button(null, 'タップで等倍に戻す', () => {
+      diag('zoom', `倍率のボタンで等倍に戻した（${view.zoom.toFixed(2)} 倍から）`);
+      view.setZoom(1);
+    });
+    this.zoomBtn.classList.add('lw-zoombtn');
+    root.appendChild(this.zoomBtn);
     settings.on('change', (k) => { if (k === 'compact' || k === 'pageButtons') this.sync(); });
     view.on('page', () => this.sync());
+    view.on('scale', () => this.sync());
     this.sync();
   }
 
   _button(icon, title, fn) {
-    const b = h('button', { type: 'button', class: 'lw-pagebtn', title, 'aria-label': title, html: ICONS[icon] });
+    const b = h('button', { type: 'button', class: 'lw-pagebtn', title, 'aria-label': title, html: icon ? ICONS[icon] : '' });
     let down = null;
     b.addEventListener('pointerdown', (e) => {
       down = null;
@@ -60,5 +69,8 @@ export class PageButtons {
     document.body.classList.toggle('lw-pagebtns-on', !!on);
     this.prevBtn.disabled = this.view.index <= 0;
     this.nextBtn.disabled = this.view.index >= this.view.book.length - 1;
+    const z = this.view.zoom || 1;
+    document.body.classList.toggle('lw-zoomed-page', z > 1);
+    this.zoomBtn.textContent = z > 1 ? `${(Math.round(z * 10) / 10).toFixed(1)} 倍` : '';
   }
 }

@@ -323,6 +323,8 @@ function guardPalm(el, view) {
  * みなして無視してしまう（授業モードの後にスワイプが効かなくなった。2026-11）。
  * 念のため、新しい最初の指が触れたとき・すべての指が離れたときにも、残った状態を捨てる。
  *
+ * 拡大中は指 1 本の動きはスクロールになるが、横に端までスクロールした所からさらに払うとページを送る（下の「拡大中」）。
+ *
  * 縦スクロールとの取り合い：ページが 1 画面より少しでも高い（縦にスクロールできる）と、iPad は
  * 横向きの指の動きでも縦スクロールを始め、スワイプが pointercancel で取り消されて表示が上下に動く
  * （スライダーのあるページで起きた。2026-11）。そこで
@@ -442,6 +444,45 @@ function installSwipe({ stage, view, settings }) {
       }
     }, true);
   }
+
+  // ---- 拡大中：横に端までスクロールした所からのスワイプでページを送る ----
+  // 拡大中は指 1 本の動きはスクロールなので，上のスワイプは働かない（スワイプで送る授業では「止まった」ように
+  // 見えた。2026-12）。右端まで見ている状態で左へ払う（左端で右へ払う）と，スクロールする余地がないので，
+  // そのときはページを送る（ページを切り替えると等倍に戻る）。横にスクロールできないほどの拡大率なら両方向とも送る。
+  let ze = null;   // { id, x, y, left, right }
+  stage.addEventListener('touchstart', (e) => {
+    ze = null;
+    if (view.zoom <= 1 || !settings.get('swipe') || e.touches.length !== 1 || view.turning) return;
+    const t = e.changedTouches[0];
+    if (t.touchType === 'stylus' || view.input.penGuard()) return;
+    const el = t.target;
+    if (el?.closest?.('[data-ink="off"], iframe, video, audio, a, button, input, select, textarea, .lw-text-editor')) return;
+    if (typeof el?.lwWantsPointer === 'function') {
+      try { if (el.lwWantsPointer({ clientX: t.clientX, clientY: t.clientY, pointerType: 'touch' })) return; } catch { return; }
+    }
+    const max = stage.scrollWidth - stage.clientWidth;
+    ze = { id: t.identifier, x: t.clientX, y: t.clientY, left: stage.scrollLeft <= 1, right: stage.scrollLeft >= max - 1 };
+  }, { passive: true });
+  stage.addEventListener('touchmove', (e) => { if (ze && e.touches.length !== 1) ze = null; }, { passive: true });
+  window.addEventListener('touchend', (e) => {
+    const z = ze;
+    ze = null;
+    if (!z || e.touches.length || view.zoom <= 1 || view.turning || view.input.penGuard()) return;
+    const t = [...e.changedTouches].find((c) => c.identifier === z.id);
+    if (!t) return;
+    const dx = t.clientX - z.x;
+    const dy = t.clientY - z.y;
+    if (Math.abs(dx) < Math.max(80, stage.clientWidth * 0.18) || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const max = stage.scrollWidth - stage.clientWidth;
+    // 始めに端にいて，いまも端にいる（スクロールしなかった）ときだけ
+    if (dx < 0 && z.right && stage.scrollLeft >= max - 1 && view.index < view.book.length - 1) {
+      diag('swipe', '拡大中に右端から左へ払ってページ送り', 300);
+      view.turn(1);
+    } else if (dx > 0 && z.left && stage.scrollLeft <= 1 && view.index > 0) {
+      diag('swipe', '拡大中に左端から右へ払ってページ送り', 300);
+      view.turn(-1);
+    }
+  }, true);
 }
 
 /**
