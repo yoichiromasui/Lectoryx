@@ -15,6 +15,8 @@ import { PageView } from './view.js';
 import { Toolbar } from './ui/toolbar.js';
 import { PageButtons } from './ui/pagebuttons.js';
 import { Overview, Menu, toast } from './ui/panels.js';
+import { MemoPanel } from './memo/panel.js';
+import { openMemoList } from './memo/list.js';
 import { SWIPE, TOOLBAR_PALM_GUARD_MS, MAX_ZOOM, PALM_RADIUS } from './config.js';
 import { h, escapeHtml, isAppleTouchDevice, clamp } from './util.js';
 
@@ -84,6 +86,8 @@ async function main() {
       if (view.clearPage()) toast('書き込みを消去しました（↶ で元に戻せます）');
     },
     exportPdf: () => exportPdf({ view, book, lecture }),
+    memo: () => { menu.close(); overview.close(); memo.toggle(); },
+    memoList: () => openList(),
     diag: () => showDiag(view, lecture),
     exportInk: () => exportInk(book, lecture),
     importInk: () => importInk(book, lecture),
@@ -100,13 +104,50 @@ async function main() {
   guardPalm(toolbar.el, view);
   guardPalm(toolbar.handle, view);
   new PageButtons({ root, view, settings });
+  // 自分用メモ（授業モード・PDF には出ない。core/memo/）
+  let memo = null;
+  const syncMemoBtn = () => toolbar.setMemo(view.page?.state.memos.length || 0, !!memo?.isOpen);
+  memo = new MemoPanel({ root, view, book, settings, onList: () => openList(), onChange: syncMemoBtn });
+  new MutationObserver(syncMemoBtn).observe(memo.el, { attributes: true, attributeFilter: ['hidden'] });
+  syncMemoBtn();
+  // 一覧：同じ講義ならそのページへ、ほかの講義はその講義を開く（#memo=ページID&m=メモID）
+  const openList = async () => {
+    menu.close();
+    overview.close();
+    await book.flush();
+    return openMemoList({
+      store, current: lecture.id, toast,
+      open: async ({ lectureId, pageId, memo: m }, names) => {
+        if (lectureId === lecture.id) {
+          showMemo(pageId, m.id);
+          return;
+        }
+        if (view.page) book.setScroll(view.stage.scrollTop / view.scale);
+        await book.flush();
+        const p = names.get(lectureId)?.path || lectureId;
+        location.href = `lecture.html?l=${encodePath(p)}#memo=${encodeURIComponent(pageId)}&m=${encodeURIComponent(m.id)}`;
+      },
+    }).catch((e) => toast(`メモの一覧を開けませんでした: ${e.message}`, 5000));
+  };
+  const showMemo = (pageId, memoId) => {
+    const i = book.indexOf(pageId);
+    if (i < 0) {
+      toast('このメモのページは、今の教材にありません（ページが削除されたか、ID が変わりました）', 5000);
+      return false;
+    }
+    if (i !== view.index) view.show(i);
+    memo.open(memoId);
+    return true;
+  };
   // ペン先のダブルタップで切り替えたとき
   view.on('tool-toggled', (tool) => toast(tool === 'eraser' ? '消しゴム（ペン先のダブルタップで切り替え）' : tool === 'hl' ? '蛍光ペン' : 'ペン', 1200));
 
   document.getElementById('loading')?.remove();
   // URL の #3 などでページを指定できる（なければ前回のページと位置）
   const hashPage = /^#(\d+)$/.exec(location.hash);
+  const hashMemo = memoHash(location.hash);
   if (hashPage) view.show(Number(hashPage[1]) - 1);
+  else if (hashMemo && book.indexOf(hashMemo.page) >= 0) view.show(book.indexOf(hashMemo.page));
   else view.show(Math.max(0, book.indexOf(book.meta.lastPage)), { scrollTop: book.meta.lastScroll || 0 });
   if (source.old) toast(`旧版（${new Date(source.info.downloadedAt).toLocaleDateString('ja-JP')} にダウンロードした版）を表示しています`, 5000);
   // 教材の更新で内容が変わった、書き込みのあるページを開いたときに知らせる
@@ -122,9 +163,12 @@ async function main() {
     view.on('page', tell);
     tell();
   }
+  if (hashMemo) showMemo(hashMemo.page, hashMemo.memo);
   window.addEventListener('hashchange', () => {
     const m = /^#(\d+)$/.exec(location.hash);
     if (m && Number(m[1]) - 1 !== view.index) view.show(Number(m[1]) - 1);
+    const mm = memoHash(location.hash);
+    if (mm) showMemo(mm.page, mm.memo);
   });
   setTimeout(() => view.preloadContents(), 300);
   setTimeout(() => fillPdfTitles(lecture).catch(() => {}), 1500);
@@ -153,12 +197,12 @@ async function main() {
     document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   }
 
-  installKeyboard({ view, settings, overview, menu });
+  installKeyboard({ view, settings, overview, menu, memo });
   installSwipe({ stage, view, settings });
   installPinch({ stage, view });
 
   // デバッグ・テスト用
-  window.__lw = { lecture, book, view, settings, store, exportPdf: (o = {}) => exportPdf({ view, book, lecture, ...o }) };
+  window.__lw = { lecture, book, view, settings, store, memo, openList, exportPdf: (o = {}) => exportPdf({ view, book, lecture, ...o }) };
   document.documentElement.dataset.ready = '1';
 
   // ?print=1 で開くと PDF 出力（印刷画面）を開く。?print=view は印刷用レイアウトの作成のみ（確認・テスト用）
@@ -264,7 +308,15 @@ async function exportPdf({ view, book, lecture, keep = false }) {
   }
 }
 
-function installKeyboard({ view, settings, overview, menu }) {
+/** #memo=<ページID>&m=<メモID>（メモの一覧から開いたとき） */
+function memoHash(hash) {
+  if (!hash.startsWith('#memo=')) return null;
+  const q = new URLSearchParams(hash.slice(1));
+  const page = q.get('memo');
+  return page ? { page, memo: q.get('m') || null } : null;
+}
+
+function installKeyboard({ view, settings, overview, menu, memo }) {
   document.addEventListener('keydown', (e) => {
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     const mod = e.metaKey || e.ctrlKey;
@@ -277,7 +329,8 @@ function installKeyboard({ view, settings, overview, menu }) {
       case 'ArrowLeft': case 'PageUp': view.prev(); break;
       case 'Home': view.show(0); break;
       case 'End': view.show(view.book.length - 1); break;
-      case 'Escape': overview.close(); menu.close(); break;
+      case 'Escape': overview.close(); menu.close(); memo.close(); break;
+      case 'm': memo.toggle(); break;
       case 'g': overview.toggle(); break;
       case 'v': settings.set('tool', 'hand'); break;
       case 'p': settings.set('tool', 'pen'); break;

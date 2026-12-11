@@ -1,0 +1,215 @@
+/* =============================================================
+   自分用メモ（core/memo/）：講義画面のパネル・ページ上の付箋・一覧（講義画面とライブラリ）
+   ============================================================= */
+
+/* ---- ツールバーのボタンの数字 ---- */
+.lw-tb-memo { position: relative; }
+.lw-tb-badge {
+  position: absolute;
+  top: 2px; right: 0;
+  min-width: 15px; height: 15px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #e07b00;
+  color: #fff;
+  font: 600 10px/15px system-ui, -apple-system, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.lw-tb-badge[hidden] { display: none; }
+
+/* ---- ページ上の付箋（論理座標。ページと一緒に拡大縮小する） ---- */
+.lw-memo-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 7; }
+.lw-memo-layer[hidden],
+body.lw-compact .lw-memo-layer,
+body.lw-compact .lw-ov-memo { display: none; }
+.lw-memo-mark {
+  position: absolute;
+  width: 30px; height: 30px;
+  padding: 0;
+  border: 1px solid #d9b100;
+  border-radius: 3px 3px 10px 3px;
+  background: #ffe066 linear-gradient(135deg, transparent 70%, rgba(0, 0, 0, 0.12) 70%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lw-memo-mark::before {
+  content: '';
+  position: absolute;
+  left: 7px; right: 7px; top: 9px;
+  height: 9px;
+  border-top: 2px solid rgba(90, 70, 0, 0.45);
+  border-bottom: 2px solid rgba(90, 70, 0, 0.45);
+}
+.lw-memo-mark.fix { background-color: #ffb199; border-color: #e0603a; }
+.lw-memo-mark.done { opacity: 0.45; }
+
+/* ---- パネル（右側。ページの操作はそのまま続けられる） ---- */
+.lw-memo-panel {
+  position: fixed;
+  z-index: 15;
+  top: calc(var(--tb-h, 48px) + env(safe-area-inset-top) + 6px);
+  right: max(6px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  width: 368px;
+  max-width: calc(100vw - 12px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: #fffdf3;
+  border: 1px solid #e8dca0;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  font: 15px/1.5 system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  color: #2a2e36;
+}
+.lw-memo-panel[hidden] { display: none; }
+body.lw-compact .lw-memo-panel { top: max(6px, env(safe-area-inset-top)); }
+.lw-memo-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 6px 14px; }
+.lw-memo-title { flex: 1; font-weight: 600; }
+.lw-memo-adds { display: flex; gap: 6px; padding: 0 10px 8px; }
+.lw-memo-add {
+  flex: 1;
+  border: 1px dashed #c9b866;
+  background: #fff8d6;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font: inherit;
+  color: inherit;
+}
+.lw-memo-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 10px;
+}
+.lw-memo-note { margin: 0; padding: 8px 14px 10px; font-size: 12px; color: #7b7560; }
+.lw-memo-empty { color: #7b7560; font-size: 14px; padding: 8px 4px; margin: 0; }
+.lw-memo-hbtn {
+  border: 1px solid #d8d2b6;
+  background: #fff;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font: 14px/1.2 system-ui, -apple-system, sans-serif;
+  color: #2a2e36;
+}
+.lw-memo-hbtn[hidden] { display: none; }
+.lw-memo-undo {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 0 8px; padding: 6px 10px;
+  background: #2a2e36; color: #fff; border-radius: 8px; font-size: 14px;
+}
+.lw-memo-card {
+  background: #fff;
+  border: 1px solid #ece3b8;
+  border-radius: 10px;
+  padding: 8px;
+  margin-bottom: 10px;
+  transition: box-shadow 0.3s;
+}
+.lw-memo-card.flash { box-shadow: 0 0 0 3px #f4c430; }
+.lw-memo-card.done .lw-memo-text { color: #8a8a8a; text-decoration: line-through; }
+.lw-memo-row { display: flex; align-items: flex-start; gap: 6px; }
+.lw-memo-row.foot { align-items: center; margin-top: 6px; }
+.lw-memo-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.lw-memo-tag {
+  border: 1px solid #d5d8df;
+  background: #f6f7f9;
+  color: #50545e;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: 13px/1.3 system-ui, -apple-system, sans-serif;
+}
+.lw-memo-tag.on { background: #fff0c2; border-color: #e3b800; color: #5b4500; }
+.lw-memo-tag.fixed { padding: 2px 8px; font-size: 12px; }
+.lw-memo-del { border: 0; background: transparent; font-size: 17px; padding: 2px 4px; opacity: 0.7; }
+.lw-memo-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  min-height: 52px;
+  resize: none;
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: 16px/1.5 system-ui, -apple-system, "Hiragino Sans", sans-serif;   /* 16px 未満だと iPad で拡大される */
+  color: #1b1b1f;
+  background: #fffef9;
+}
+.lw-memo-pad-slot:empty { display: none; }
+.lw-memo-pad-slot { margin-top: 6px; }
+.lw-memo-pad {
+  display: block;
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  background: #fffef9 repeating-linear-gradient(#fffef9 0 29px, #efe9cf 29px 30px);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.lw-memo-padtools { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.lw-memo-padhint { font-size: 12px; color: #8a8572; }
+.lw-memo-done { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.lw-memo-date { margin-left: auto; font-size: 12px; color: #8a8572; }
+
+/* ---- 一覧（全画面） ---- */
+.lw-memolist {
+  position: fixed; inset: 0; z-index: 25;
+  background: rgba(30, 32, 38, 0.35);
+  display: flex; align-items: stretch; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  font: 15px/1.5 system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  color: #2a2e36;
+}
+.lw-ml-panel {
+  width: 100%; max-width: 860px;
+  display: flex; flex-direction: column;
+  background: #fffdf3;
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.lw-ml-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
+.lw-ml-head h2 { margin: 0; font-size: 19px; }
+.lw-ml-count { color: #7b7560; font-size: 14px; }
+.lw-ml-spacer { flex: 1; }
+.lw-ml-controls { display: flex; gap: 8px; align-items: center; padding: 4px 18px; flex-wrap: wrap; }
+.lw-ml-scope { flex: none; }
+.lw-ml-search {
+  flex: 1; min-width: 160px;
+  font: 16px/1.3 system-ui, -apple-system, sans-serif;
+  padding: 7px 10px;
+  border: 1px solid #d8d2b6; border-radius: 8px; background: #fff;
+}
+.lw-ml-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 18px; border-bottom: 1px solid #ece3b8; }
+.lw-ml-hide { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 14px; }
+.lw-ml-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 18px 18px; }
+.lw-ml-lecture { margin: 14px 0 6px; display: flex; align-items: baseline; gap: 8px; }
+.lw-ml-ltitle { font-weight: 700; font-size: 16px; }
+.lw-ml-lsub { font-size: 13px; color: #7b7560; }
+.lw-ml-row {
+  display: block; width: 100%; text-align: left;
+  border: 1px solid #ece3b8; border-radius: 10px;
+  background: #fff;
+  padding: 8px 12px; margin-bottom: 8px;
+  font: inherit; color: inherit;
+}
+.lw-ml-row.done { opacity: 0.6; }
+.lw-ml-where { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: #6b6f7a; }
+.lw-ml-pn { font-weight: 600; color: #2a2e36; }
+.lw-ml-done { color: #138a36; }
+.lw-ml-date { margin-left: auto; }
+.lw-ml-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.lw-ml-text { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.lw-ml-thumb { display: block; margin-top: 6px; border: 1px solid #efe9cf; border-radius: 6px; background: #fffef9; }
+
+@media print {
+  .lw-memo-panel, .lw-memolist, .lw-memo-layer { display: none !important; }
+}

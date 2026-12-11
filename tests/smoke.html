@@ -27,6 +27,7 @@
 import { parseLecture, createRenderer, parseArgs } from '../core/content/markdown.js';
 import { textHtml } from '../core/ink/text.js';
 import { pasteAllowed } from '../core/exercise/card.js';
+import { memoTags } from '../core/memo/memo.js';
 
 const LECTURE = '_test';
 const log = document.getElementById('log');
@@ -687,6 +688,61 @@ async function run() {
   pv.remove();
   win.document.body.classList.remove('lw-printing');
 
+  // ---- 12c. 自分用メモ ----
+  lw().view.show(0);
+  const M = () => lw().memo;
+  const mdoc = win.document;
+  const memos = () => lw().view.page.state.memos;
+  const H1 = lw().view.H;
+  M().add('text');
+  check('メモ：パネルを開いて新しいメモ', M().isOpen && memos().length === 1 && !!mdoc.querySelector('.lw-memo-card textarea'));
+  const mta = mdoc.querySelector('.lw-memo-card textarea');
+  mta.value = '例の数値を変える #板書';
+  mta.dispatchEvent(new win.Event('input', { bubbles: true }));
+  [...mdoc.querySelectorAll('.lw-memo-card .lw-memo-tag')].find((b) => b.textContent === '次回修正').click();
+  const tool1 = lw().settings.get('tool');
+  mta.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+  check('メモ：本文・よく使うタグ・#タグ', memos()[0].v === '例の数値を変える #板書' && memoTags(memos()[0]).join() === '次回修正,板書', memoTags(memos()[0]).join());
+  check('メモ：入力中のキー操作は講義画面に渡さない', lw().settings.get('tool') === tool1);
+  const mark = () => mdoc.querySelector('.lw-memo-layer .lw-memo-mark');
+  check('メモ：ページに付箋を出す（ページの高さは変えない）', !!mark() && mark().offsetParent !== null && mark().classList.contains('fix') && lw().view.H === H1);
+  mdoc.querySelector('.lw-memo-inkbtn').click();
+  const pad = mdoc.querySelector('.lw-memo-pad');
+  const padR = pad.getBoundingClientRect();
+  const padEv = (type, x, y) => pad.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'pen', isPrimary: true,
+    clientX: padR.left + x, clientY: padR.top + y, pressure: type === 'pointerup' ? 0 : 0.4, buttons: type === 'pointerup' ? 0 : 1 }));
+  padEv('pointerdown', 20, 20);
+  for (let i = 1; i <= 10; i++) padEv('pointermove', 20 + i * 15, 20 + i * 8);
+  padEv('pointerup', 170, 100);
+  check('メモ：手書きの欄にペンで書ける（ページの書き込みは増えない）', memos()[0].ink.length === 1 && memos()[0].ink[0].p.length >= 30 && lw().view.page.state.strokes.length === 2);
+  lw().settings.set('compact', true);
+  check('メモ：授業モードでは付箋を出さない', win.getComputedStyle(mdoc.querySelector('.lw-memo-layer')).display === 'none');
+  lw().settings.set('compact', false);
+  lw().settings.set('memoMarks', false);
+  check('メモ：設定で付箋を隠せる', !mdoc.querySelector('.lw-memo-mark'));
+  lw().settings.set('memoMarks', true);
+  M().close();
+  const mSheets = await lw().exportPdf({ keep: true });
+  const mPv = win.document.getElementById('lw-print');
+  check('メモ：PDF 出力には入らない', mSheets > 0 && !mPv.querySelector('.lw-memo-mark, .lw-memo-panel') && !mPv.textContent.includes('例の数値'));
+  mPv.remove();
+  win.document.body.classList.remove('lw-printing');
+  M().add('text');
+  M().close();
+  check('メモ：空のメモは閉じたときに片付ける', memos().length === 1);
+  M().open();
+  mdoc.querySelector('.lw-memo-card .lw-memo-del').click();
+  check('メモ：削除', memos().length === 0 && !mark());
+  [...mdoc.querySelectorAll('.lw-memo-panel button')].find((b) => b.textContent === '元に戻す').click();
+  check('メモ：削除を元に戻す', memos().length === 1 && memos()[0].ink.length === 1 && !!mark());
+  win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('メモ：Esc で閉じる', !M().isOpen);
+  mark().dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 78, pointerType: 'mouse', isPrimary: true, clientX: mark().getBoundingClientRect().left + 5, clientY: mark().getBoundingClientRect().top + 5 }));
+  mark().dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 78, pointerType: 'mouse', isPrimary: true, clientX: mark().getBoundingClientRect().left + 5, clientY: mark().getBoundingClientRect().top + 5 }));
+  check('メモ：付箋をタップで開く', M().isOpen && !!mdoc.querySelector('.lw-memo-card.flash'), `open=${M().isOpen} flash=${!!mdoc.querySelector('.lw-memo-card.flash')} marks=${mdoc.querySelectorAll('.lw-memo-mark').length}`);
+  M().close();
+  lw().view.show(1);
+
   // ---- 13. 保存と復元 ----
   await lw().book.flush();
   const blankId = lw().view.page.id;
@@ -698,13 +754,34 @@ async function run() {
   check('再読み込み後に白紙ページと書き込みを復元', pblank.id === blankId && pblank.state.strokes.length === 2 && pblank.state.extra > 0);
   check('復元した書き込みを描画', inkPixel(win, 'pen', 450, 400) > 0);
   check('再読み込み後にテキストを復元', pa.state.texts.length === 1 && !!win.document.querySelector('.lw-page .lw-text .katex'));
+  check('再読み込み後にメモを復元', pa.state.memos.length === 1 && pa.state.memos[0].ink.length === 1 && pa.state.memos[0].tags.includes('次回修正') &&
+    pa.state.memos[0].pn === 1 && !!win.document.querySelector('.lw-memo-layer .lw-memo-mark'));
+  await lw().openList();
+  let mlRows = win.document.querySelectorAll('.lw-memolist .lw-ml-row');
+  check('メモの一覧：すべてのメモ（手書きの縮小図つき）', mlRows.length === 1 && mlRows[0].textContent.includes('例の数値') && !!mlRows[0].querySelector('canvas.lw-ml-thumb'));
+  [...win.document.querySelectorAll('.lw-memolist .lw-memo-tag')].find((b) => b.textContent === '#板書').click();
+  check('メモの一覧：タグで絞り込む', win.document.querySelectorAll('.lw-memolist .lw-ml-row').length === 1);
+  const mlSearch = win.document.querySelector('.lw-ml-search');
+  mlSearch.value = '存在しない言葉';
+  mlSearch.dispatchEvent(new win.Event('input', { bubbles: true }));
+  check('メモの一覧：文字で探す', win.document.querySelectorAll('.lw-memolist .lw-ml-row').length === 0);
+  mlSearch.value = '数値';
+  mlSearch.dispatchEvent(new win.Event('input', { bubbles: true }));
+  lw().view.show(2);
+  win.document.querySelector('.lw-memolist .lw-ml-row').click();
+  check('メモの一覧：タップでそのページのメモを開く', !win.document.querySelector('.lw-memolist') && lw().view.index === 0 && lw().memo.isOpen);
+  lw().memo.close();
 
   // ---- 14. 書き出し・読み込み ----
   const data = lw().book.exportData();
   check('書き出し形式', data.format === 'lecture-web-ink' && Object.keys(data.pages).length >= 3);
+  check('書き出しにメモが入る', data.pages.a?.memos?.length === 1 && data.pages.a.memos[0].v.startsWith('例の'));
   await lw().book.importData({ ...data, pages: { a: data.pages.a } , meta: { added: [] } });
   win = await loadFrame('#1');
   check('読み込みで置き換え', lw().book.length === 3 && lw().book.pages[0].state.strokes.length === 2 && lw().book.pages[0].state.texts.length === 1 && lw().book.pages[1].state.strokes.length === 0);
+  check('読み込みでメモも復元', lw().book.pages[0].state.memos.length === 1 && lw().book.pages[0].state.memos[0].ink.length === 1);
+  win = await loadFrame(`#memo=a&m=${lw().book.pages[0].state.memos[0].id}`);
+  check('#memo=ページID で開くとメモのパネルを出す', lw().view.index === 0 && lw().memo.isOpen);
 
   // ---- 15. 白紙ページの削除 ----
   lw().view.addBlankPage();

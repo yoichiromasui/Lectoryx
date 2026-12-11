@@ -45,6 +45,10 @@ export class Toolbar {
     this.undoBtn = btn('undo', '元に戻す（⌘Z）', () => view.undo(), 'keep');
     this.redoBtn = btn('redo', 'やり直す（⇧⌘Z）', () => view.redo());
     this.moreBtn = btn('more', 'メニュー', () => actions.menu(this.moreBtn));
+    // 自分用メモ（授業モード・PDF には出ない）。数字はこのページのメモの数
+    this.memoBadge = h('span', { class: 'lw-tb-badge', hidden: true });
+    this.memoBtn = btn('memo', '自分用メモ（m。授業モード・PDF には出ません）', () => actions.memo(), 'keep lw-tb-memo');
+    this.memoBtn.appendChild(this.memoBadge);
     this.compactBtn = btn('collapse', 'ツールバーを隠す（授業モード）', () => {
       settings.toggle('compact');
       if (settings.get('compact')) toast('ツールバーを隠しました。右上の小さなボタンで一時的に表示できます', 3500);
@@ -53,7 +57,7 @@ export class Toolbar {
       this.undoBtn, this.redoBtn,
       btn('extend', '板書スペースを下に拡張', () => view.extend(), 'wide-only'),
       btn('trash', 'このページの書き込みを全消去', () => actions.clear(), 'wide-only'),
-      this.moreBtn, this.compactBtn);
+      this.memoBtn, this.moreBtn, this.compactBtn);
 
     this.el = h('header', { class: 'lw-toolbar' }, nav, tools, this.opts, h('div', { class: 'lw-tb-spacer' }), acts);
     root.appendChild(this.el);
@@ -85,6 +89,13 @@ export class Toolbar {
     this.prevBtn.disabled = this.view.index <= 0;
     this.nextBtn.disabled = this.view.index >= this.view.book.length - 1;
     this.syncHistory();
+  }
+
+  /** 自分用メモ：このページのメモの数と、パネルを開いているか */
+  setMemo(n, open) {
+    this.memoBadge.hidden = !n;
+    this.memoBadge.textContent = n > 9 ? '9+' : String(n);
+    this.memoBtn.classList.toggle('on', !!open);
   }
 
   syncHistory() {

@@ -23,6 +23,7 @@ const DEFAULTS = {
   pageTransition: 'slide',   // ページの切り替え方：'slide'（横に滑る）| 'instant'（すぐ切り替わる）
   pageButtons: true,         // 授業モードで左下にページ送りボタンを出す
   compact: false,            // ツールバー最小化
+  memoMarks: true,           // 自分用メモの付箋をページに出す（授業モードでは出さない）
 };
 
 export class Settings extends Emitter {
