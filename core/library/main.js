@@ -20,6 +20,7 @@ import { createBackup, inspectBackup, restoreBackup } from './backup.js';
 import { saveFile, pickFile, dateStamp } from '../ui/files.js';
 import { startDiag, diag, diagText } from '../diag.js';
 import { capturePairing, isSafariLike } from '../exercise/native.js';
+import { openMemoList } from '../memo/list.js';
 
 const S = {
   store: null,
@@ -391,6 +392,14 @@ function bindHeader() {
     if (list.length) S.dl.enqueue(list);
   });
   $('lib-menu').addEventListener('click', openSettings);
+  $('lib-memos').addEventListener('click', () => openMemoList({
+    store: S.store, toast,
+    open: ({ lectureId, pageId, memo }) => {
+      const it = items().find((x) => x.id === lectureId);
+      if (!it) { toast('この講義は教材一覧にもこの端末にもありません（メモはバックアップに残っています）', 5000); return; }
+      openLecture(it, null, `#memo=${encodeURIComponent(pageId)}&m=${encodeURIComponent(memo.id)}`);
+    },
+  }).catch((e) => toast(`メモの一覧を開けませんでした: ${e.message}`, 5000)));
 }
 
 // ---------------------------------------------------------------
@@ -402,7 +411,7 @@ async function markSeen(id) {
   await S.store.kvSet('seen', [...S.seen]).catch(() => {});
 }
 
-function openLecture(it, version) {
+function openLecture(it, version, hash = '') {
   const notHere = !it.rec || it.rec._missing;
   if (notHere && !online()) {
     toast('オフラインです。この教材はダウンロードしていないので開けません', 4000);
@@ -422,7 +431,7 @@ function openLecture(it, version) {
   }
   markSeen(it.id);
   const q = `l=${encodePath(it.entry.path)}` + (version ? `&v=${version}` : '');
-  location.href = `lecture.html?${q}`;
+  location.href = `lecture.html?${q}${hash}`;
 }
 
 async function onDownloaded(id, r) {

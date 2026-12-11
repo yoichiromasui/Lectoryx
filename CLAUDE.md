@@ -83,6 +83,9 @@ core/                      共通システム（講義に依存しない）
   library/download.js      教材一覧の取得、ダウンロード・検証・版の管理・削除（6.6）
   library/backup.js        バックアップ（教材＋書き込み .zip／書き込み .json）と復元
   library/zip.js           ZIP の作成・読み込み（外部ライブラリなし）
+  memo/memo.js             自分用メモのデータ（PageRecord.memos。検証・タグ・手書きの描画）
+  memo/panel.js            自分用メモのパネル（右側）とページ上の付箋（授業モード・PDF には出さない）
+  memo/list.js             自分用メモの一覧（全講義。タグ・文字で絞り込み・テキストでコピー。講義画面とライブラリから開く）
   export/print.js          PDF 出力（A4 横の印刷用レイアウトを作って window.print()）
   ink/stroke.js            ストロークのデータ構造と描画（中点二次ベジエ、筆圧→線幅）
   ink/layer.js             タイル分割キャンバス（InkLayer）と入力中レイヤー（LiveLayer）
@@ -107,6 +110,7 @@ core/                      共通システム（講義に依存しない）
   styles/content.css       教材本文・ウィジェットのスタイル
   styles/library.css       ライブラリ画面のスタイル
   styles/exercise.css      演習のシートのスタイル（カードは content.css）
+  styles/memo.css          自分用メモのパネル・付箋・一覧のスタイル
 vendor/                    KaTeX 0.19.1（min.js/css/woff2）, marked 18.1.3（ESM）,
                            PDF.js 6.5.438 legacy build（pdf.min.mjs, worker, cmaps, standard_fonts, wasm, iccs）
 runner/                    Lectoryx ローカル実行ツール（学生の PC の Julia。標準ライブラリだけ。公開時は runner/lectoryx-runner.zip で配布）
@@ -434,11 +438,19 @@ const p = w.plot({ width, height, x:[xmin,xmax], y:[ymin,ymax], xlabel, ylabel, 
 - 表示は `.lw-text-layer`（教材の上・蛍光ペンの下。`pointer-events:none`）の絶対配置 div。`white-space: pre-wrap`、ページ右端で折り返し。ページ高さにはテキストの最下端も含める。
 - 消しゴムではテキストは消えない（全消去では消える）。履歴は `op.texts = [{i, a, b}]`（変更前・変更後のテキスト）。
 
+### 6.2f 自分用メモ（`core/memo/`）
+- 教員だけが見るページごとのメモ。ツールバーの付箋のボタン（キー `m`）で右側にパネルを開き、文字（`#タグ` も書ける）・手書きの欄・よく使うタグ（次回修正・質問・アイデア・時間配分）・「済み」を付ける。パネルを開いたままページを送ると、そのページのメモに切り替わる。
+- ページの上には小さな付箋（`.lw-memo-layer`、論理座標・`data-ink="off"`）を出し、タップでそのメモを開く・ドラッグで動かす。ページの高さ・教材のレイアウトは変えない。**授業モード（`compact`）・PDF 出力には出さない**（メニューで付箋を隠すこともできる：設定 `memoMarks`）。
+- 保存は `PageRecord.memos`（書き込みと同じ「講義 ID ＋ページ ID」）。教材の更新・削除で消えず、講義の書き出し・全体バックアップに入る。「書き込みのあるページ」には数えない（旧版を残す判断に使わない）。空のメモはページを切り替えた・パネルを閉じたときに片付ける。削除はパネルの「元に戻す」で取り消せる。
+- 一覧（講義画面のパネルの「一覧」・メニュー、ライブラリの「メモ」）は IndexedDB の全講義のメモを読む（変更はしない）。行をタップすると `lecture.html?l=…#memo=<ページID>&m=<メモID>` でそのページを開き、パネルを出す。絞り込んだメモはテキストでコピーできる（次の年度の教材の直しの一覧に使う）。
+- 新年度にコピーした講義は講義 ID が変わるので、前年度のメモは前年度の講義に残る（一覧の「すべての講義」で見られる）。
+
 ### 6.3 データ
 ```
 Stroke      = { id, t:'pen'|'hl', c:'#rrggbb', w:基準線幅, p:[x,y,pressure, …] }   // 論理座標
 Text        = { id, x, y, v:文字列($..$ は数式), c:'#rrggbb', s:文字サイズ }        // x, y は左上の論理座標
-PageRecord  = { strokes, texts, widgets:{"番号:名前":[値…]}, extra:拡張した高さ, bg:背景|null, updated }  // texts・widgets は後から追加
+PageRecord  = { strokes, texts, widgets:{"番号:名前":[値…]}, exercises, memos:[Memo…], extra:拡張した高さ, bg:背景|null, updated }  // texts・widgets・exercises・memos は後から追加
+Memo        = { id, v:本文(#タグ可), ink:[Stroke…](手書き欄 320×150 の座標), tags:[…], done, x, y:付箋の位置(論理座標), pt:ページ名, pn:ページ番号, at, up }
 LectureMeta = { added:[{id:'blank-…', after:直前ページID, bg}], lastPage, lastScroll, updated }
 LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downloadedAt, bytes, sigs, changed, prev, kept } } }
 ```
@@ -469,7 +481,7 @@ LibraryRecord = { id, path, current:版, source, versions:{ 版: { entry, downlo
 ### 6.7 改修時の確認
 - `python tools/build.py --check`：教材の検証（エラー 0 件）。
 - 下の smoke・offline は、画面のない環境（クラウド）では `python tests/run_page.py tests/smoke.html`・`python tests/run_page.py tests/offline.html` で実行する（`pip install websocket-client`。開発用サーバが動いていなければこの間だけ起動。終了コード 0 = すべて成功。失敗した項目を表示）。
-- `python tools/serve.py` → `http://localhost:8000/tests/smoke.html` が **PASS 150**（ALL PASSED）になること（合成 Pointer イベントで手書き・消しゴム・Undo・パーム・指で書く・レーザー・テキスト・ページ移動・回転・ピンチでの拡大・PDF 出力・保存/復元・バックアップ・PDF 取り込み・演習のカードとシート（Julia なし：閲覧のみ・貼り付けの制限・保存）を検証）。ヘッドレス Chrome の `--virtual-time-budget` は rAF や PDF.js のワーカーが進まないので使わず、実時間で実行する。
+- `python tools/serve.py` → `http://localhost:8000/tests/smoke.html` が **PASS 171**（ALL PASSED）になること（合成 Pointer イベントで手書き・消しゴム・Undo・パーム・指で書く・レーザー・テキスト・ページ移動・回転・ピンチでの拡大・PDF 出力・保存/復元・バックアップ・PDF 取り込み・演習のカードとシート（Julia なし：閲覧のみ・貼り付けの制限・保存）・自分用メモ（パネル・付箋・手書き・授業モードと PDF に出さない・削除の取り消し・保存・書き出し・一覧）を検証）。ヘッドレス Chrome の `--virtual-time-budget` は rAF や PDF.js のワーカーが進まないので使わず、実時間で実行する。
 - `http://localhost:8000/tests/offline.html` が **PASS 39**（Service Worker の「テスト用オフライン」で、ダウンロード → ネットワークなしでライブラリ・講義・数式フォント・画像・PDF・ウィジェット・書き込み・値と閲覧位置の復元・動画の Range、教材の更新と旧版保持・失敗時の保持・旧版削除、バックアップと復元、ファイル消失時の扱いを検証）。
 - `pip install websocket-client` の上で `python tests/e2e_prod.py` が **ALL PASSED 27/27**（本番ビルドを `/repo/` 以下で配信 → ダウンロード → サーバを止めて動作 → アプリの新版を配信しても押すまで切り替わらない（完全に閉じて起動し直しても）→ 更新後も書き込み・教材が残る。続けて：教材なしのアプリ（--app-only）を配信し、教材は GitHub API の模擬サーバ（別オリジン・トークン必須・CORS）から取得、設定の案内・トークン誤り・ダウンロードして開く・未ダウンロードは開けない・バックアップにトークンなし・停止後も動作）。sw.js・pwa.js・ライブラリ・配信元を触ったら必ず実行。
 - `python tests/e2e_exercise.py` が **21/21**（PC に Julia が必要。開発サーバ＋実行ツール＋Chrome で、期待値づくりのツールとビルドの検証、実行ツールの zip、ライブラリでのペアリング、実行・停止・採点・カードの表示と保存、教材の環境と warmup、本物のクリップボードでの貼り付けの制限、iPad は閲覧のみ、許可していない Origin・合言葉の誤り）。`core/exercise/`・`runner/`・`tools/exercise.py` を触ったら必ず実行。演習の問題を変えたら `python tools/exercise.py` も。

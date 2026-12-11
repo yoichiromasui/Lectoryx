@@ -48,16 +48,17 @@ export class Overview {
     g.textContent = '';
     this.book.pages.forEach((p, i) => {
       const n = p.state.strokes.length + p.state.texts.length;
+      const nm = p.state.memos.length;
       const card = h('button', { type: 'button', class: 'lw-ov-card' + (i === this.view.index ? ' current' : '') + (p.kind === 'blank' ? ' blank' : ''),
         onclick: () => { this.close(); this.view.show(i); } },
       h('div', { class: 'lw-ov-num' }, String(i + 1)),
       h('div', { class: 'lw-ov-name', html: p.kind === 'blank' ? '白紙' : this.lecture.renderer.inline(this.book.title(p)) }),
-      h('div', { class: 'lw-ov-meta' }, n ? `✎ ${n}` : ''));
+      h('div', { class: 'lw-ov-meta' }, n ? `✎ ${n}` : '', nm ? h('span', { class: 'lw-ov-memo' }, `メモ ${nm}`) : null));
       if (p.kind === 'blank') {
         const del = h('span', { class: 'lw-ov-del', role: 'button', title: 'この白紙ページを削除', html: ICONS.close });
         del.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (n && !confirm(`白紙ページ ${i + 1} には書き込みがあります。削除しますか？`)) return;
+          if ((n || nm) && !confirm(`白紙ページ ${i + 1} には${n ? '書き込み' : 'メモ'}があります。削除しますか？`)) return;
           this.view.deletePage(i);
           this.open();
         });
@@ -121,7 +122,7 @@ export class Menu {
       item('このページの書き込みを全消去', () => this.actions.clear(), { disabled: !page?.state.strokes.length && !page?.state.texts.length, danger: true }),
       item('このページの数値実験を初期状態に戻す', () => v.resetWidgets(), { disabled: !Object.keys(page?.state.widgets || {}).length }),
       item('この白紙ページを削除', () => {
-        if ((page.state.strokes.length || page.state.texts.length) && !confirm('このページには書き込みがあります。削除しますか？')) return;
+        if ((page.state.strokes.length || page.state.texts.length || page.state.memos.length) && !confirm('このページには書き込みかメモがあります。削除しますか？')) return;
         v.deletePage(v.index);
       }, { disabled: page?.kind !== 'blank', danger: true }),
       h('hr'),
@@ -139,6 +140,10 @@ export class Menu {
         },
       }, label))),
       toggle('授業モードでページ送りボタン（左下）を表示', 'pageButtons'),
+      h('hr'),
+      h('div', { class: 'lw-menu-label' }, '自分用メモ（授業モード・PDF には出ません）'),
+      toggle('ページに付箋を表示', 'memoMarks'),
+      item('すべてのメモの一覧', () => this.actions.memoList()),
       h('hr'),
       item('PDF に書き出す（書き込み付き）', () => this.actions.exportPdf()),
       h('div', { class: 'lw-menu-label' }, 'バックアップ（端末間の移動・復元用）'),

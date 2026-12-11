@@ -6,7 +6,7 @@
 //   "library"  key = lectureId                      → LibraryRecord（ダウンロードした教材の版）
 //   "kv"       key = 文字列                         → 設定・最後に取得した教材一覧・最近使った教材
 //
-//   PageRecord  = { strokes, texts, widgets, extra, bg, updated }
+//   PageRecord  = { strokes, texts, widgets, exercises, memos（自分用メモ。core/memo/memo.js）, extra, bg, updated }
 //   LectureMeta = { added: [{id, after, bg}], lastPage, lastScroll, inked（書き込みのあるページ数）, updated }
 //   LibraryRecord は core/library/download.js を参照。
 //

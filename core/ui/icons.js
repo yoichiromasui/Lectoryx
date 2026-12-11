@@ -21,6 +21,7 @@ export const ICONS = {
   collapse: svg('<path d="M6 15l6-6 6 6"/>'),
   expand: svg('<path d="M6 9l6 6 6-6"/>'),
   fullscreen: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  memo: svg('<path d="M5 4.5h14v10l-5 5H5z"/><path d="M14 19.5v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   home: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
 };

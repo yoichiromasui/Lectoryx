@@ -5,7 +5,7 @@
 //     id,                         // 教材ページ: lecture.md 由来の ID / 白紙: 'blank-xxxx'
 //     kind: 'source' | 'blank',
 //     source,                     // 教材ページの {id, opts, title, html}
-//     state: { strokes, texts, widgets, exercises, extra, bg },  // 保存対象（widgets は数値実験の値、exercises は演習のコードと採点の結果）
+//     state: { strokes, texts, widgets, exercises, memos, extra, bg },  // 保存対象（widgets は数値実験の値、exercises は演習のコードと採点の結果、memos は自分用メモ）
 //     history,                    // Undo/Redo（保存しない）
 //   }
 //
@@ -14,6 +14,7 @@
 // =============================================================
 import { History } from './ink/history.js';
 import { validText } from './ink/text.js';
+import { validMemos } from './memo/memo.js';
 import { Emitter, uid } from './util.js';
 import { SAVE_DELAY_MS, INK_FORMAT, INK_FORMAT_VERSION } from './config.js';
 
@@ -42,11 +43,12 @@ export class Book extends Emitter {
     const texts = Array.isArray(rec?.texts) ? rec.texts.filter(validText) : [];
     const widgets = validWidgets(rec?.widgets);
     const exercises = validExercises(rec?.exercises);
+    const memos = validMemos(rec?.memos);
     return {
       id,
       kind,
       source,
-      state: { strokes, texts, widgets, exercises, extra: Number(rec?.extra) || 0, bg: rec?.bg ?? bg },
+      state: { strokes, texts, widgets, exercises, memos, extra: Number(rec?.extra) || 0, bg: rec?.bg ?? bg },
       history: new History(),
     };
   }
@@ -128,7 +130,7 @@ export class Book extends Emitter {
     const now = Date.now();
     const pages = {};
     for (const p of this.dirty) {
-      pages[p.id] = { strokes: p.state.strokes, texts: p.state.texts, widgets: p.state.widgets, exercises: p.state.exercises, extra: p.state.extra, bg: p.state.bg, updated: now };
+      pages[p.id] = { strokes: p.state.strokes, texts: p.state.texts, widgets: p.state.widgets, exercises: p.state.exercises, memos: p.state.memos, extra: p.state.extra, bg: p.state.bg, updated: now };
       this.saved[p.id] = pages[p.id];
     }
     const deleted = [...this.deleted];
@@ -164,7 +166,7 @@ export class Book extends Emitter {
     // 現在の教材にないページ（見出し変更などで ID が変わったもの）の書き込みも含める
     for (const [id, rec] of Object.entries(this.saved)) pages[id] = pickRecord(rec);
     for (const p of this.pages) {
-      if (p.state.strokes.length || p.state.texts.length || Object.keys(p.state.widgets).length || Object.keys(p.state.exercises).length ||
+      if (p.state.strokes.length || p.state.texts.length || Object.keys(p.state.widgets).length || Object.keys(p.state.exercises).length || p.state.memos.length ||
         p.state.extra || p.state.bg || this.saved[p.id]) {
         pages[p.id] = pickRecord(p.state);
       }
@@ -213,7 +215,7 @@ export async function importInkData(store, lectureId, data, { lastPage } = {}) {
 
 function pickRecord(r) {
   return {
-    strokes: r.strokes || [], texts: r.texts || [], widgets: validWidgets(r.widgets), exercises: validExercises(r.exercises),
+    strokes: r.strokes || [], texts: r.texts || [], widgets: validWidgets(r.widgets), exercises: validExercises(r.exercises), memos: validMemos(r.memos),
     extra: Number(r.extra) || 0, bg: r.bg ?? null,
   };
 }
